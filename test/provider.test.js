@@ -16,7 +16,7 @@ test('provider defines gemini with required properties', () => {
   assert.ok(gemini);
   assert.equal(gemini.id, 'gemini');
   assert.equal(gemini.url, 'https://gemini.google.com/app');
-  assert.equal(gemini.partition, 'persist:cue-provider');
+  assert.equal(gemini.partition, 'persist:cue-gemini');
   assert.ok(Array.isArray(gemini.allowedNavigationHosts));
   assert.ok(gemini.allowedNavigationHosts.includes('gemini.google.com'));
 });

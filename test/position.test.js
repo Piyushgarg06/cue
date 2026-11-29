@@ -1,9 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { computePosition } = require('../src/position');
-const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET } = require('../src/constants');
+const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET, PANEL_WIDTH, PANEL_HEIGHT } = require('../src/constants');
 
 const DEFAULT_SIZE = { width: PILL_WIDTH, height: PILL_HEIGHT };
+const PANEL_SIZE = { width: PANEL_WIDTH, height: PANEL_HEIGHT };
 const DEFAULT_OFFSET = CURSOR_OFFSET;
 const STD_WORK_AREA = { x: 0, y: 0, width: 1920, height: 1080 };
 
@@ -222,4 +223,73 @@ test('grid property check: result is inside workArea and never contains cursor',
       );
     }
   }
+});
+
+test('expanded panel clamping: stays within workArea when extending near bottom edge', () => {
+  // Cursor/window near bottom: y = 800 (800 + 560 = 1360 > 1080)
+  const pos = computePosition({
+    cursor: { x: 500, y: 800 },
+    size: PANEL_SIZE,
+    workArea: STD_WORK_AREA,
+    offset: 0
+  });
+
+  assert.ok(pos.y + PANEL_HEIGHT <= STD_WORK_AREA.y + STD_WORK_AREA.height, `y + height (${pos.y + PANEL_HEIGHT}) exceeds workArea height`);
+  assert.ok(pos.y >= STD_WORK_AREA.y, `y (${pos.y}) is negative`);
+});
+
+test('expanded panel clamping: stays within workArea when extending near right edge', () => {
+  // Window near right edge: x = 1700 (1700 + 440 = 2140 > 1920)
+  const pos = computePosition({
+    cursor: { x: 1700, y: 200 },
+    size: PANEL_SIZE,
+    workArea: STD_WORK_AREA,
+    offset: 0
+  });
+
+  assert.ok(pos.x + PANEL_WIDTH <= STD_WORK_AREA.x + STD_WORK_AREA.width, `x + width (${pos.x + PANEL_WIDTH}) exceeds workArea width`);
+  assert.ok(pos.x >= STD_WORK_AREA.x, `x (${pos.x}) is negative`);
+});
+
+test('expanded panel clamping: stays within workArea at bottom-right corner', () => {
+  const pos = computePosition({
+    cursor: { x: 1900, y: 1000 },
+    size: PANEL_SIZE,
+    workArea: STD_WORK_AREA,
+    offset: 0
+  });
+
+  assert.ok(pos.x >= STD_WORK_AREA.x);
+  assert.ok(pos.x + PANEL_WIDTH <= STD_WORK_AREA.x + STD_WORK_AREA.width);
+  assert.ok(pos.y >= STD_WORK_AREA.y);
+  assert.ok(pos.y + PANEL_HEIGHT <= STD_WORK_AREA.y + STD_WORK_AREA.height);
+});
+
+test('expanded panel clamping: preserves top-left anchor when panel fits within workArea', () => {
+  const currentX = 200;
+  const currentY = 150;
+  const pos = computePosition({
+    cursor: { x: currentX, y: currentY },
+    size: PANEL_SIZE,
+    workArea: STD_WORK_AREA,
+    offset: 0
+  });
+
+  assert.equal(pos.x, currentX);
+  assert.equal(pos.y, currentY);
+});
+
+test('expanded panel clamping: handles second display with custom workArea offset', () => {
+  const secondMonitorWorkArea = { x: 1920, y: 50, width: 1920, height: 1080 };
+  const pos = computePosition({
+    cursor: { x: 3700, y: 900 },
+    size: PANEL_SIZE,
+    workArea: secondMonitorWorkArea,
+    offset: 0
+  });
+
+  assert.ok(pos.x >= secondMonitorWorkArea.x);
+  assert.ok(pos.x + PANEL_WIDTH <= secondMonitorWorkArea.x + secondMonitorWorkArea.width);
+  assert.ok(pos.y >= secondMonitorWorkArea.y);
+  assert.ok(pos.y + PANEL_HEIGHT <= secondMonitorWorkArea.y + secondMonitorWorkArea.height);
 });

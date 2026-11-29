@@ -129,7 +129,7 @@ function createOverlayWindow() {
 
   web.on('did-finish-load', () => {
     try {
-      web.setZoomFactor(0.85);
+      web.setZoomFactor(0.67);
     } catch {
       // Ignored
     }
@@ -138,7 +138,7 @@ function createOverlayWindow() {
 
   web.on('did-navigate-in-page', () => {
     try {
-      web.setZoomFactor(0.85);
+      web.setZoomFactor(0.67);
     } catch {
       // Ignored
     }
@@ -217,7 +217,15 @@ function createOverlayWindow() {
   function updateViewBounds(width, height) {
     providerView.setBounds({ x: 0, y: 0, width, height });
     if (typeof providerView.setBorderRadius === 'function') {
-      providerView.setBorderRadius(height > PROMPT_HEIGHT ? 16 : PILL_RADIUS);
+      const isCollapsed = height <= PROMPT_HEIGHT;
+      providerView.setBorderRadius(isCollapsed ? PILL_RADIUS : 20);
+    }
+    if (!web.isDestroyed()) {
+      try {
+        web.setZoomFactor(0.67);
+      } catch {
+        // Ignored
+      }
     }
   }
 

@@ -7,7 +7,7 @@ const PROVIDERS = {
     name: 'Gemini',
     url: 'https://gemini.google.com/app',
     newChatUrl: 'https://gemini.google.com/app',
-    partition: 'persist:cue-provider',
+    partition: 'persist:cue-gemini',
     allowedNavigationHosts: [
       'gemini.google.com',
       'accounts.google.com',

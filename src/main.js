@@ -1,5 +1,8 @@
 const { app, globalShortcut, dialog, Tray, Menu, nativeImage, screen } = require('electron');
 const path = require('path');
+
+app.setName('Cue');
+app.setPath('userData', path.join(app.getPath('appData'), 'Cue'));
 const { createOverlayWindow } = require('./window');
 const { computePosition } = require('./position');
 const {
@@ -17,6 +20,7 @@ const {
   startExpandAnimation,
   startCollapseAnimation,
   cancelAnimations,
+  cancelAnimationAndSnap,
   setupDisplayListeners
 } = require('./follower');
 const { transition } = require('./state');
@@ -28,28 +32,17 @@ if (!gotSingleInstanceLock) {
 } else {
   let windowManager = null;
   let tray = null;
-  let isToggling = false;
-
   function toggleOverlay() {
-    if (isToggling || !windowManager) return;
-    isToggling = true;
+    if (!windowManager) return;
 
     try {
       const win = windowManager.win;
       const isVisible = win.isVisible();
 
       if (isVisible) {
-        cancelAnimations();
-        const nextMode = transition(getMode(), 'ALT_C');
-        setMode(nextMode);
-        startDisappearAnimation(() => {
-          isToggling = false;
-        });
+        cancelAnimationAndSnap('hidden');
         return;
       }
-
-      const nextMode = transition(getMode(), 'ALT_C');
-      setMode(nextMode);
 
       const isFallback = windowManager.getIsFallbackMode();
       if (isFallback) {
@@ -68,23 +61,21 @@ if (!gotSingleInstanceLock) {
         win.setIgnoreMouseEvents(false);
         win.show();
         win.focus();
-        isToggling = false;
         return;
       }
 
       // Normal mode: start appear animation for the prompt-only pill
-      startAppearAnimation(() => {
-        isToggling = false;
-      });
+      setMode('following');
+      startAppearAnimation();
     } catch {
-      isToggling = false;
+      // Ignored
     }
   }
 
   function handleInputEvent(event, input) {
     if (input.type !== 'keyDown') return;
 
-    // 1. Esc: disengage or collapse
+    // 1. Esc: disengage or collapse (or cancel in-flight animations)
     if (input.key === 'Escape') {
       const mode = getMode();
       if (mode === 'answering') {
@@ -103,6 +94,9 @@ if (!gotSingleInstanceLock) {
         windowManager.win.setIgnoreMouseEvents(true);
         return;
       }
+      // If escaping during in-flight extend or follow
+      cancelAnimationAndSnap('following');
+      return;
     }
 
     // 2. Ctrl+Shift+N: New chat

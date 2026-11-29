@@ -104,29 +104,32 @@ function startExpandAnimation(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const currentBounds = win.getBounds();
+  const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
 
   // Clamp position to ensure 440 x 560 panel remains fully inside work area
-  const panelPos = computePosition({
+  const clamped = computePosition({
     cursor: { x: currentBounds.x, y: currentBounds.y },
     size: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
     workArea: display.workArea,
     offset: 0
   });
 
+  // If running off bottom or right edge, move window once before animation starts
+  if (clamped.x !== currentBounds.x || clamped.y !== currentBounds.y) {
+    win.setPosition(clamped.x, clamped.y);
+    currentBounds.x = clamped.x;
+    currentBounds.y = clamped.y;
+  }
+
   activeAnimation = {
     type: 'expand',
     startTime: Date.now(),
     duration: EXPAND_DURATION_MS,
-    startW: currentBounds.width,
-    targetW: PANEL_WIDTH,
+    startX: currentBounds.x,
+    startY: currentBounds.y,
     startH: currentBounds.height,
     targetH: PANEL_HEIGHT,
-    startX: currentBounds.x,
-    targetX: panelPos.x,
-    startY: currentBounds.y,
-    targetY: panelPos.y,
     onComplete
   };
 
@@ -143,12 +146,10 @@ function startCollapseAnimation(onComplete) {
     type: 'collapse',
     startTime: Date.now(),
     duration: COLLAPSE_DURATION_MS,
-    startW: currentBounds.width,
-    targetW: PILL_WIDTH,
+    startX: currentBounds.x,
+    startY: currentBounds.y,
     startH: currentBounds.height,
-    targetH: PILL_HEIGHT,
-    targetX: currentBounds.x,
-    targetY: currentBounds.y,
+    targetH: PROMPT_HEIGHT,
     onComplete
   };
 
@@ -228,26 +229,26 @@ function tick() {
 
     if (type === 'expand') {
       const progress = easeOutCubic(t);
-      const w = Math.round(activeAnimation.startW + (activeAnimation.targetW - activeAnimation.startW) * progress);
       const h = Math.round(activeAnimation.startH + (activeAnimation.targetH - activeAnimation.startH) * progress);
-      const x = Math.round(activeAnimation.startX + (activeAnimation.targetX - activeAnimation.startX) * progress);
-      const y = Math.round(activeAnimation.startY + (activeAnimation.targetY - activeAnimation.startY) * progress);
+      const x = activeAnimation.startX;
+      const y = activeAnimation.startY;
 
-      win.setBounds({ x, y, width: w, height: h });
-      windowManager.updateViewBounds(w, h);
-      lastBounds = { x, y, width: w, height: h };
+      win.setBounds({ x, y, width: PANEL_WIDTH, height: h });
+      windowManager.updateViewBounds(PANEL_WIDTH, h);
+      lastBounds = { x, y, width: PANEL_WIDTH, height: h };
 
       if (t >= 1) {
-        const { targetX, targetY, onComplete } = activeAnimation;
+        const { onComplete } = activeAnimation;
         activeAnimation = null;
         win.setBounds({
-          x: targetX,
-          y: targetY,
+          x,
+          y,
           width: PANEL_WIDTH,
           height: PANEL_HEIGHT
         });
         windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
-        lastBounds = { x: targetX, y: targetY, width: PANEL_WIDTH, height: PANEL_HEIGHT };
+        lastBounds = { x, y, width: PANEL_WIDTH, height: PANEL_HEIGHT };
+        stopTimer();
         if (onComplete) onComplete();
       }
       return;
@@ -255,24 +256,25 @@ function tick() {
 
     if (type === 'collapse') {
       const progress = easeOutCubic(t);
-      const w = Math.round(activeAnimation.startW - (activeAnimation.startW - activeAnimation.targetW) * progress);
       const h = Math.round(activeAnimation.startH - (activeAnimation.startH - activeAnimation.targetH) * progress);
+      const x = activeAnimation.startX;
+      const y = activeAnimation.startY;
 
-      win.setBounds({ x: activeAnimation.targetX, y: activeAnimation.targetY, width: w, height: h });
-      windowManager.updateViewBounds(w, h);
-      lastBounds = { x: activeAnimation.targetX, y: activeAnimation.targetY, width: w, height: h };
+      win.setBounds({ x, y, width: PILL_WIDTH, height: h });
+      windowManager.updateViewBounds(PILL_WIDTH, h);
+      lastBounds = { x, y, width: PILL_WIDTH, height: h };
 
       if (t >= 1) {
-        const { targetX, targetY, onComplete } = activeAnimation;
+        const { onComplete } = activeAnimation;
         activeAnimation = null;
         win.setBounds({
-          x: targetX,
-          y: targetY,
+          x,
+          y,
           width: PILL_WIDTH,
-          height: PILL_HEIGHT
+          height: PROMPT_HEIGHT
         });
-        windowManager.updateViewBounds(PILL_WIDTH, PILL_HEIGHT);
-        lastBounds = { x: targetX, y: targetY, width: PILL_WIDTH, height: PILL_HEIGHT };
+        windowManager.updateViewBounds(PILL_WIDTH, PROMPT_HEIGHT);
+        lastBounds = { x, y, width: PILL_WIDTH, height: PROMPT_HEIGHT };
         if (onComplete) onComplete();
       }
       return;
@@ -332,6 +334,46 @@ function cancelAnimations() {
   activeAnimation = null;
 }
 
+function cancelAnimationAndSnap(targetState) {
+  const win = windowManager?.win;
+  activeAnimation = null;
+
+  if (targetState === 'hidden') {
+    currentMode = 'hidden';
+    stopTimer();
+    if (win && !win.isDestroyed()) {
+      win.hide();
+      windowManager.updateViewBounds(PILL_WIDTH, PROMPT_HEIGHT);
+    }
+    return;
+  }
+
+  if (targetState === 'following') {
+    currentMode = 'following';
+    if (win && !win.isDestroyed()) {
+      const b = win.getBounds();
+      win.setBounds({ x: b.x, y: b.y, width: PILL_WIDTH, height: PROMPT_HEIGHT });
+      windowManager.updateViewBounds(PILL_WIDTH, PROMPT_HEIGHT);
+      win.setIgnoreMouseEvents(true);
+    }
+    startTimer();
+    return;
+  }
+
+  if (targetState === 'answering') {
+    currentMode = 'answering';
+    stopTimer();
+    if (win && !win.isDestroyed()) {
+      const b = win.getBounds();
+      win.setBounds({ x: b.x, y: b.y, width: PANEL_WIDTH, height: PANEL_HEIGHT });
+      windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
+      win.setIgnoreMouseEvents(false);
+      win.focus();
+    }
+    return;
+  }
+}
+
 function setupDisplayListeners() {
   const onDisplayChange = () => {
     if (currentMode === 'following' && windowManager?.win && !windowManager.win.isDestroyed()) {
@@ -366,6 +408,7 @@ module.exports = {
   stopTimer,
   isTimerRunning,
   cancelAnimations,
+  cancelAnimationAndSnap,
   setupDisplayListeners,
   tick,
   POLL_INTERVAL_MS
