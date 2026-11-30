@@ -1,0 +1,24 @@
+/**
+ * Cue Gemini Collapsed State Stylesheet
+ * Strictly hides the entire conversation, turns, and history so zero text, scrim, or sliver leaks in collapsed mode.
+ * Note: chat-window and main host both the conversation AND input-container, so we target the conversation children.
+ */
+
+infinite-scroller,
+.chat-history,
+chat-history,
+model-response,
+user-query,
+.user-query-container,
+.response-container,
+.conversation-container,
+[class*="conversation-container"],
+.message-content,
+[class*="message-content"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  height: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+}

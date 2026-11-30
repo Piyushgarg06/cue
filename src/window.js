@@ -4,7 +4,9 @@ const {
   PILL_WIDTH,
   PILL_HEIGHT,
   PROMPT_HEIGHT,
+  COLLAPSED_HEIGHT,
   PILL_RADIUS,
+  PANEL_RADIUS,
   PANEL_WIDTH,
   PANEL_HEIGHT
 } = require('./constants');
@@ -64,6 +66,7 @@ function createOverlayWindow() {
   const web = providerView.webContents;
 
   let currentCssKey = null;
+  let collapsedCssKey = null;
   let isFallbackMode = false;
 
   // Read gemini.css
@@ -74,6 +77,35 @@ function createOverlayWindow() {
     }
   } catch {
     // Fall back to empty CSS
+  }
+
+  // Read gemini-collapsed.css
+  const collapsedCssPath = path.join(__dirname, '..', 'providers', 'gemini-collapsed.css');
+  let collapsedCss = '';
+  try {
+    if (fs.existsSync(collapsedCssPath)) {
+      collapsedCss = fs.readFileSync(collapsedCssPath, 'utf8');
+    }
+  } catch {
+    // Fall back to empty CSS
+  }
+
+  async function setCollapsedCssState(isCollapsed) {
+    if (web.isDestroyed() || isFallbackMode) return;
+    try {
+      if (isCollapsed) {
+        if (!collapsedCssKey && collapsedCss) {
+          collapsedCssKey = await web.insertCSS(collapsedCss);
+        }
+      } else {
+        if (collapsedCssKey) {
+          await web.removeInsertedCSS(collapsedCssKey);
+          collapsedCssKey = null;
+        }
+      }
+    } catch {
+      // Ignored
+    }
   }
 
   // Read-only health check: returns true if prompt area element is present
@@ -110,6 +142,8 @@ function createOverlayWindow() {
         if (restylingCss) {
           currentCssKey = await web.insertCSS(restylingCss);
         }
+        const currentBounds = win.getBounds();
+        await setCollapsedCssState(currentBounds.height <= COLLAPSED_HEIGHT);
       } catch {
         // Ignored
       }
@@ -123,6 +157,14 @@ function createOverlayWindow() {
           // Ignored
         }
         currentCssKey = null;
+      }
+      if (collapsedCssKey) {
+        try {
+          await web.removeInsertedCSS(collapsedCssKey);
+        } catch {
+          // Ignored
+        }
+        collapsedCssKey = null;
       }
     }
   }
@@ -216,9 +258,9 @@ function createOverlayWindow() {
 
   function updateViewBounds(width, height) {
     providerView.setBounds({ x: 0, y: 0, width, height });
+    const isCollapsed = height <= COLLAPSED_HEIGHT;
     if (typeof providerView.setBorderRadius === 'function') {
-      const isCollapsed = height <= PROMPT_HEIGHT;
-      providerView.setBorderRadius(isCollapsed ? PILL_RADIUS : 20);
+      providerView.setBorderRadius(isCollapsed ? PILL_RADIUS : PANEL_RADIUS);
     }
     if (!web.isDestroyed()) {
       try {
@@ -227,6 +269,7 @@ function createOverlayWindow() {
         // Ignored
       }
     }
+    setCollapsedCssState(isCollapsed);
   }
 
   return {
