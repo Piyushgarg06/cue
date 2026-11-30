@@ -1,25 +1,19 @@
 /**
  * Cue Gemini Restyling Stylesheet
- * Measured & Calibrated for Cue v0.4 at 0.67 zoom factor (657 CSS px viewport width).
+ * 4px-grid alignment, 0.67 zoom factor, neutral dark palette (#131314).
  *
- * Semantic & stable anchors:
- * - bard-sidenav, side-navigation, mat-sidenav: Google navigation drawers (hidden).
- * - header, [role="banner"], .top-bar: App header & mode switchers (hidden).
- * - .greeting, .capabilities-list, .suggestion-chips: Zero-state greetings & chips (hidden).
- * - .disclaimer, bard-disclaimer, footer: Legal footer & disclaimers (hidden).
- * - .autosuggest-scrim, [class*="scrim"]: Autocomplete black scrim that hid query text (removed).
- * - .top-gradient-container, .top-gradient, .bottom-gradient-container, .bottom-gradient,
- *   .gradient-strip, .input-gradient-overlay: Background fades/scrims left by layout reversal (removed).
- * - input-container, input-area-v2: Prompt container pinned to top (fixed, 80 CSS px height, centered with 12 CSS px insets).
- * - .text-input-field: The rounded prompt capsule (40 CSS px radius).
- * - chat-window, infinite-scroller, .conversation-container, main:
- *   Responses area positioned below the prompt bar at top: 104 CSS px, scrolling independently with zero empty gap.
- * - Results scroller anchor for numeric scrollHeight check:
- *   infinite-scroller, .chat-history, .conversation-container
- *   (polled read-only every 150 ms during streaming, returning single number scrollHeight only).
+ * Anchors:
+ * - bard-sidenav, side-navigation, mat-sidenav: Navigation drawers (hidden).
+ * - header, [role="banner"], .top-bar: App headers (hidden).
+ * - .greeting, .capabilities-list, .suggestion-chips: Zero-state chips (hidden).
+ * - .disclaimer, bard-disclaimer, footer: Legal footers (hidden).
+ * - .autosuggest-scrim, [class*="scrim"], gradients: Overlays (removed).
+ * - input-container, input-area-v2: Prompt capsule pinned to top (80 CSS px / 54 window px).
+ * - infinite-scroller, .chat-history, .conversation-container: Results scroller
+ *   (polled read-only every 150 ms during streaming, returning single number scrollHeight).
  */
 
-/* 1. Global Page Lock & Surface Background (#131314 matches Gemini dark surface) */
+/* 1. Global Page Lock & Surface Background */
 html,
 body {
   background-color: #131314 !important;
@@ -28,14 +22,22 @@ body {
   padding: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  overflow: hidden !important;
+  overflow-x: hidden !important;
+  overflow-y: hidden !important;
   box-sizing: border-box !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 30px !important; /* 20 window px at 0.67 zoom */
-  font-family: 'Google Sans', Roboto, Arial, sans-serif !important;
+  border-radius: 30px !important; /* 20 window px */
+  font-family: 'Google Sans', Roboto, -apple-system, sans-serif !important;
+  caret-color: #e3e3e3 !important;
 }
 
-/* 2. Hide Navigation, Headers, Sidebars, Disclaimers, and Zero-State Noise */
+/* Neutral text selection */
+::selection {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+/* 2. Hide Navigation, Headers, Disclaimers, and Zero-State Noise */
 bard-sidenav,
 side-navigation,
 mat-sidenav,
@@ -60,7 +62,7 @@ toolbox-drawer,
   display: none !important;
 }
 
-/* 3. Item 4: Scrim & Gradient Removal (Eliminates the black horizontal band hiding query and result) */
+/* 3. Scrim & Gradient Removal */
 .autosuggest-scrim,
 [class*="autosuggest-scrim"],
 .top-gradient-container,
@@ -72,18 +74,15 @@ toolbox-drawer,
 [class*="scrim"] {
   display: none !important;
   background: transparent !important;
-  background-image: none !important;
 }
 
 .input-gradient-overlay,
 [class*="input-gradient-overlay"],
 .input-gradient {
   background: transparent !important;
-  background-image: none !important;
   box-shadow: none !important;
 }
 
-/* Remove any top padding, margins, or spacers pushing conversation turns down */
 chat-app,
 chat-app-orchestrator,
 #app-root,
@@ -95,14 +94,12 @@ main,
 .content-wrapper,
 bard-sidenav-content,
 bard-sidenav-container {
-  padding-top: 0 !important;
-  margin-top: 0 !important;
   padding: 0 !important;
   margin: 0 !important;
   background: transparent !important;
 }
 
-/* 4. Pin Prompt Area Container with Equal 12 CSS px Inset (8 window px at 0.67 zoom) */
+/* 4. Pin Prompt Area Container (12 CSS px / 8 window px insets) */
 input-container,
 .input-area-container,
 .bottom-container,
@@ -124,15 +121,20 @@ input-area-v2 {
   align-items: center !important;
   overflow: hidden !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  transition: border-color 0.15s ease !important;
 }
 
-/* 5. Capsule Sizing & Alignment (Concentric 40 CSS px radius) */
+input-container:focus-within,
+input-area-v2:focus-within {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* 5. Capsule Sizing & Input Area Layout */
 .input-area,
 .input-area-fieldset {
   width: 100% !important;
   max-width: 100% !important;
   height: 80px !important;
-  max-height: 80px !important;
   margin: 0 !important;
   padding: 0 !important;
   box-sizing: border-box !important;
@@ -146,7 +148,6 @@ input-area-v2 {
   width: 100% !important;
   max-width: 100% !important;
   height: 80px !important;
-  max-height: 80px !important;
   margin: 0 !important;
   padding: 0 16px !important;
   box-sizing: border-box !important;
@@ -154,8 +155,7 @@ input-area-v2 {
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 10px !important;
-  overflow: hidden !important;
+  gap: 12px !important;
   background: transparent !important;
 }
 
@@ -164,25 +164,22 @@ input-area-v2 {
 .textarea-wrapper {
   flex: 1 1 auto !important;
   width: auto !important;
-  height: auto !important;
   padding: 0 !important;
   margin: 0 !important;
   display: flex !important;
   align-items: center !important;
 }
 
-/* 6. Buttons: Ordered Left & Right */
+/* Native buttons ordered left and right */
 button[aria-label*="Upload"],
 button[aria-label*="tools"],
 button[aria-label*="Add"] {
   width: 40px !important;
   height: 40px !important;
   min-width: 40px !important;
-  min-height: 40px !important;
   padding: 8px !important;
   margin: 0 !important;
   flex-shrink: 0 !important;
-  box-sizing: border-box !important;
   order: 1 !important;
 }
 
@@ -196,15 +193,13 @@ button[aria-label*="mic"] {
   width: 40px !important;
   height: 40px !important;
   min-width: 40px !important;
-  min-height: 40px !important;
   padding: 8px !important;
   margin: 0 !important;
   flex-shrink: 0 !important;
-  box-sizing: border-box !important;
   order: 3 !important;
 }
 
-/* 7. Text Input Field */
+/* 6. Text Input Field */
 rich-textarea,
 .text-input-field_textarea,
 div[contenteditable="true"],
@@ -213,19 +208,16 @@ div[contenteditable="true"],
   min-width: 140px !important;
   width: 100% !important;
   font-size: 17.6px !important;
-  /* Scaled ~10% via FONT_SCALE */
   line-height: 1.4 !important;
   max-height: 52px !important;
-  padding: 0 6px !important;
+  padding: 0 4px !important;
   margin: 0 !important;
   overflow-y: hidden !important;
   display: block !important;
-  visibility: visible !important;
-  opacity: 1 !important;
   color: #e3e3e3 !important;
 }
 
-/* 8. Position Conversation and Responses Directly Below the Pinned Prompt Area */
+/* 7. Results Scroller Positioned Directly Below Prompt Bar */
 chat-window,
 main {
   position: absolute !important;
@@ -243,8 +235,7 @@ infinite-scroller,
 .conversation-container,
 [class*="conversation-container"] {
   position: absolute !important;
-  top: 104px !important;
-  /* 80px bar + 24px insets */
+  top: 104px !important; /* 80px bar + 24px insets */
   bottom: 0 !important;
   left: 0 !important;
   width: 100% !important;
@@ -252,24 +243,24 @@ infinite-scroller,
   overflow-y: auto !important;
   overflow-x: hidden !important;
   margin: 0 !important;
-  padding: 8px 16px !important;
+  padding: 8px 16px 16px 16px !important;
   box-sizing: border-box !important;
   background-color: #131314 !important;
   border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
-infinite-scroller.chat-history {
-  margin-top: 0 !important;
-  padding-top: 4px !important;
-  top: 104px !important;
-}
-
-/* 9. Typography Scaling (~10% increase, font-size only) */
+/* 8. Typography, Hierarchy & Content Wrapping */
 user-query,
 .user-query,
 [data-test-id*="user-query"] {
   font-size: 17.6px !important;
+  font-weight: 500 !important;
   line-height: 1.4 !important;
+  color: #f0f0f0 !important;
+  margin-bottom: 8px !important;
+  display: block !important;
+  word-break: break-word !important;
+  overflow-wrap: break-word !important;
 }
 
 model-response,
@@ -278,15 +269,53 @@ model-response,
 .response-container-content {
   font-size: 17.6px !important;
   line-height: 1.5 !important;
+  color: #e3e3e3 !important;
+  word-break: break-word !important;
+  overflow-wrap: break-word !important;
+}
+
+model-response p,
+.model-response p {
+  margin-top: 0 !important;
+  margin-bottom: 12px !important;
+}
+
+model-response li,
+.model-response li {
+  margin-bottom: 4px !important;
+}
+
+/* Images capped to container width */
+img {
+  max-width: 100% !important;
+  height: auto !important;
+  border-radius: 8px !important;
+}
+
+/* Code blocks & tables scroll inside own box */
+code,
+pre,
+pre code,
+table,
+.table-container {
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  border-radius: 6px !important;
 }
 
 code,
 pre,
 pre code {
   font-size: 15.4px !important;
+  background-color: rgba(255, 255, 255, 0.04) !important;
 }
 
-/* 10. Refined Thin Scrollbar (No track, thin rounded low-contrast thumb) */
+pre {
+  padding: 12px !important;
+  margin: 8px 0 !important;
+}
+
+/* 9. Refined Thin Scrollbar */
 ::-webkit-scrollbar {
   width: 6px !important;
 }
