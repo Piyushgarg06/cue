@@ -73,6 +73,56 @@ function computePosition({ cursor, size, workArea, offset = 16 }) {
   };
 }
 
+/**
+ * Computes the dynamic height limit for the expanded window.
+ * limit = min(space from window top to bottom of workArea minus margin, maxPanelHeight).
+ *
+ * @param {Object} params
+ * @param {number} params.windowTop - Current top edge (y) of the window.
+ * @param {{ x: number, y: number, width: number, height: number }} params.workArea
+ * @param {number} [params.maxPanelHeight=720]
+ * @param {number} [params.margin=8]
+ * @returns {number} Maximum height in window pixels.
+ */
+function computeHeightLimit({ windowTop, workArea, maxPanelHeight = 720, margin = 8 }) {
+  const spaceBelow = (workArea.y + workArea.height) - windowTop - margin;
+  return Math.max(0, Math.min(maxPanelHeight, spaceBelow));
+}
+
+/**
+ * Checks whether minPanelHeight fits below the window top edge.
+ * If not, shifts the window up once before animation starts so it fits.
+ *
+ * @param {Object} params
+ * @param {{ x: number, y: number, width: number, height?: number }} params.bounds
+ * @param {{ x: number, y: number, width: number, height: number }} params.workArea
+ * @param {number} [params.minPanelHeight=360]
+ * @param {number} [params.margin=8]
+ * @returns {{ x: number, y: number, shifted: boolean }}
+ */
+function getPreExtensionPosition({ bounds, workArea, minPanelHeight = 360, margin = 8 }) {
+  const minX = workArea.x;
+  const maxX = Math.max(minX, workArea.x + workArea.width - bounds.width);
+  const clampedX = Math.max(minX, Math.min(bounds.x, maxX));
+
+  if (bounds.y + minPanelHeight + margin > workArea.y + workArea.height) {
+    const targetY = Math.max(workArea.y, (workArea.y + workArea.height) - minPanelHeight - margin);
+    return {
+      x: Math.round(clampedX),
+      y: Math.round(targetY),
+      shifted: targetY !== bounds.y || clampedX !== bounds.x
+    };
+  }
+
+  return {
+    x: Math.round(clampedX),
+    y: Math.round(bounds.y),
+    shifted: clampedX !== bounds.x
+  };
+}
+
 module.exports = {
-  computePosition
+  computePosition,
+  computeHeightLimit,
+  getPreExtensionPosition
 };

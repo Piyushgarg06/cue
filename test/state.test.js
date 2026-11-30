@@ -8,8 +8,11 @@ test('state transitions: ALT_C restores last expanded flag on show, remembers on
   assert.equal(s.mode, 'following');
   assert.equal(s.expanded, false);
 
-  // 2. Hide -> remembers collapsed
+  // 2. Hide -> transitions to closing, then ANIM_DONE enters hidden
   s = transition(s, 'ALT_C');
+  assert.equal(s.mode, 'closing');
+  assert.equal(s.expanded, false);
+  s = transition(s, 'ANIM_DONE');
   assert.equal(s.mode, 'hidden');
   assert.equal(s.expanded, false);
 
@@ -18,10 +21,31 @@ test('state transitions: ALT_C restores last expanded flag on show, remembers on
   assert.equal(s.mode, 'following');
   assert.equal(s.expanded, true);
 
-  // 4. Hide when engaged and expanded -> remembers expanded
+  // 4. Hide when engaged and expanded -> closing then hidden (remembers expanded)
   s = transition({ mode: 'engaged', expanded: true }, 'ALT_C');
+  assert.equal(s.mode, 'closing');
+  assert.equal(s.expanded, true);
+  s = transition(s, 'ANIM_DONE');
   assert.equal(s.mode, 'hidden');
   assert.equal(s.expanded, true);
+});
+
+test('state transitions: ALT_C during closing reverses animation back to following', () => {
+  // Hide initiated from engaged expanded -> closing
+  let s = transition({ mode: 'engaged', expanded: true }, 'ALT_C');
+  assert.equal(s.mode, 'closing');
+  assert.equal(s.expanded, true);
+
+  // Mid-close reversal with Alt+C -> returns to following
+  s = transition(s, 'ALT_C');
+  assert.equal(s.mode, 'following');
+  assert.equal(s.expanded, true);
+
+  // Alt+N during closing is ignored
+  s = transition(s, 'ALT_C'); // closing again
+  assert.equal(s.mode, 'closing');
+  s = transition(s, 'ALT_N');
+  assert.equal(s.mode, 'closing');
 });
 
 test('state transitions: CTRL_HOLD engages from following and preserves expanded flag', () => {

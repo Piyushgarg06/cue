@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { computePosition } = require('../src/position');
-const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET, PANEL_WIDTH, PANEL_HEIGHT } = require('../src/constants');
+const { computePosition, computeHeightLimit, getPreExtensionPosition } = require('../src/position');
+const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET, PANEL_WIDTH, PANEL_HEIGHT, MAX_PANEL_HEIGHT, MIN_PANEL_HEIGHT, LIMIT_MARGIN } = require('../src/constants');
 
 const DEFAULT_SIZE = { width: PILL_WIDTH, height: PILL_HEIGHT };
 const PANEL_SIZE = { width: PANEL_WIDTH, height: PANEL_HEIGHT };
@@ -292,4 +292,50 @@ test('expanded panel clamping: handles second display with custom workArea offse
   assert.ok(pos.x + PANEL_WIDTH <= secondMonitorWorkArea.x + secondMonitorWorkArea.width);
   assert.ok(pos.y >= secondMonitorWorkArea.y);
   assert.ok(pos.y + PANEL_HEIGHT <= secondMonitorWorkArea.y + secondMonitorWorkArea.height);
+});
+
+test('height limit: calculates space below window top clamped to MAX_PANEL_HEIGHT', () => {
+  // Window at top: 100 on 1080p display -> space below is (1080 - 100 - 8) = 972 > 720 -> limit = 720
+  const limitTop = computeHeightLimit({
+    windowTop: 100,
+    workArea: STD_WORK_AREA,
+    maxPanelHeight: MAX_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN
+  });
+  assert.equal(limitTop, 720);
+
+  // Window near bottom: y = 800 -> space below is (1080 - 800 - 8) = 272 < 720 -> limit = 272
+  const limitBottom = computeHeightLimit({
+    windowTop: 800,
+    workArea: STD_WORK_AREA,
+    maxPanelHeight: MAX_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN
+  });
+  assert.equal(limitBottom, 272);
+});
+
+test('pre-extension shift: moves window up once before animation if MIN_PANEL_HEIGHT cannot fit', () => {
+  // Window at y = 800: 800 + 360 + 8 = 1168 > 1080 -> cannot fit min 360px
+  const res = getPreExtensionPosition({
+    bounds: { x: 500, y: 800, width: 440 },
+    workArea: STD_WORK_AREA,
+    minPanelHeight: MIN_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN
+  });
+
+  assert.equal(res.shifted, true);
+  // Shifted position allows minPanelHeight (360) + margin (8) to fit within workArea
+  assert.ok(res.y + MIN_PANEL_HEIGHT + LIMIT_MARGIN <= STD_WORK_AREA.y + STD_WORK_AREA.height);
+  assert.equal(res.y, (1080 - 360 - 8)); // 712
+
+  // Window at y = 200: 200 + 360 + 8 = 568 <= 1080 -> fits comfortably without shifting
+  const resFit = getPreExtensionPosition({
+    bounds: { x: 500, y: 200, width: 440 },
+    workArea: STD_WORK_AREA,
+    minPanelHeight: MIN_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN
+  });
+
+  assert.equal(resFit.shifted, false);
+  assert.equal(resFit.y, 200);
 });

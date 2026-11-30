@@ -1,5 +1,5 @@
 const { screen } = require('electron');
-const { computePosition } = require('./position');
+const { computePosition, computeHeightLimit, getPreExtensionPosition } = require('./position');
 const { isCtrlDown } = require('./ctrl-detector');
 const { shouldDisengage } = require('./cursor-exit');
 const { transition, makeState } = require('./state');
@@ -10,15 +10,27 @@ const {
   COLLAPSED_HEIGHT,
   PANEL_WIDTH,
   PANEL_HEIGHT,
+  MAX_PANEL_HEIGHT,
+  MIN_PANEL_HEIGHT,
+  DEFAULT_FALLBACK_HEIGHT,
+  QUERY_PEEK,
+  BOTTOM_PADDING,
+  LIMIT_MARGIN,
+  HEIGHT_POLL_INTERVAL_MS,
+  HEIGHT_IDLE_TIMEOUT_MS,
   CURSOR_OFFSET,
   GROW_DURATION_MS,
   SHRINK_DURATION_MS,
   EXPAND_DURATION_MS,
   COLLAPSE_DURATION_MS,
+  RETRACT_DURATION_MS,
+  GLIDE_DURATION_MS,
+  TOTAL_HIDE_MAX_EXPANDED_MS,
+  TOTAL_HIDE_MAX_COLLAPSED_MS,
   CTRL_HOLD_THRESHOLD_MS
 } = require('./constants');
 
-const POLL_INTERVAL_MS = 12; // High-precision frame timing for smooth transitions
+const POLL_INTERVAL_MS = 12; // 83 fps for smooth frame budget (16.7ms or better)
 
 let timer = null;
 let windowManager = null;
@@ -31,6 +43,12 @@ let ctrlHoldTime = 0;
 let engageTime = 0;
 let lastTypingTime = 0;
 let anchorCursor = null;
+
+// Fit-to-result dynamic height tracking
+let fitTargetHeight = COLLAPSED_HEIGHT;
+let heightPollInterval = null;
+let lastMeasuredScrollHeight = -1;
+let lastHeightChangeTime = 0;
 
 function setWindowManager(wm) {
   windowManager = wm;
@@ -46,6 +64,15 @@ function getMode() {
 
 function isExpanded() {
   return currentState.expanded;
+}
+
+function getFitHeight() {
+  return fitTargetHeight;
+}
+
+function resetFitHeight() {
+  fitTargetHeight = COLLAPSED_HEIGHT;
+  stopHeightPoller();
 }
 
 function setMode(mode) {
@@ -74,6 +101,7 @@ function recordEngage() {
 }
 
 function engage() {
+  if (currentState.mode === 'closing') return;
   currentState = transition(currentState, 'CTRL_HOLD');
   ctrlHoldTime = 0;
   recordEngage();
@@ -91,6 +119,7 @@ function engage() {
 }
 
 function disengageToFollowing() {
+  if (currentState.mode === 'closing') return;
   currentState = transition(currentState, 'CURSOR_EXIT');
   ctrlHoldTime = 0;
 
@@ -99,7 +128,7 @@ function disengageToFollowing() {
     win.setIgnoreMouseEvents(true);
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
-    const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+    const height = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
     const pos = computePosition({
       cursor,
       size: { width: PILL_WIDTH, height },
@@ -121,11 +150,159 @@ function easeInCubic(t) {
   return Math.pow(t, 2.8);
 }
 
+// Ease in-out cubic
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+/**
+ * Numeric height check: returns scrollHeight of results scroller.
+ * Returns only a single number, no text or DOM properties.
+ */
+async function getResultsScrollHeight(webContents) {
+  if (!webContents || webContents.isDestroyed()) return null;
+  try {
+    const result = await webContents.executeJavaScript(`
+      (() => {
+        const scroller = document.querySelector('infinite-scroller, .chat-history, .conversation-container');
+        if (!scroller) return 0;
+        return typeof scroller.scrollHeight === 'number' ? scroller.scrollHeight : 0;
+      })()
+    `, true);
+    return typeof result === 'number' && Number.isFinite(result) ? result : null;
+  } catch {
+    return null;
+  }
+}
+
+function startHeightPoller() {
+  stopHeightPoller();
+  lastHeightChangeTime = Date.now();
+  lastMeasuredScrollHeight = -1;
+
+  heightPollInterval = setInterval(async () => {
+    const win = windowManager?.win;
+    const web = windowManager?.providerView?.webContents;
+    if (!win || win.isDestroyed() || !web || web.isDestroyed()) {
+      stopHeightPoller();
+      return;
+    }
+
+    if (currentState.mode === 'hidden' || currentState.mode === 'closing' || !currentState.expanded) {
+      stopHeightPoller();
+      return;
+    }
+
+    const currentBounds = win.getBounds();
+    const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
+    const limit = computeHeightLimit({
+      windowTop: currentBounds.y,
+      workArea: display.workArea,
+      maxPanelHeight: MAX_PANEL_HEIGHT,
+      margin: LIMIT_MARGIN
+    });
+
+    const scrollHeight = await getResultsScrollHeight(web);
+
+    if (scrollHeight === null) {
+      // Failed check fallback: fall back to previous fixed expanded height (560)
+      const fallbackTarget = Math.min(limit, Math.max(fitTargetHeight, DEFAULT_FALLBACK_HEIGHT));
+      fitTargetHeight = fallbackTarget;
+      if (activeAnimation && activeAnimation.type === 'fit_extend') {
+        activeAnimation.targetH = fitTargetHeight;
+      }
+      stopHeightPoller();
+      return;
+    }
+
+    // Convert CSS scrollHeight to window pixels at 0.67 zoom factor
+    const contentH = Math.round(scrollHeight * 0.67);
+    const candidateH = Math.min(limit, Math.max(fitTargetHeight, COLLAPSED_HEIGHT + contentH + BOTTOM_PADDING));
+
+    if (candidateH > fitTargetHeight) {
+      fitTargetHeight = candidateH;
+      lastHeightChangeTime = Date.now();
+      if (activeAnimation && activeAnimation.type === 'fit_extend') {
+        activeAnimation.targetH = fitTargetHeight;
+      }
+    } else {
+      // Check 5-second idle timeout
+      if (Date.now() - lastHeightChangeTime >= HEIGHT_IDLE_TIMEOUT_MS) {
+        stopHeightPoller();
+      }
+    }
+  }, HEIGHT_POLL_INTERVAL_MS);
+}
+
+function stopHeightPoller() {
+  if (heightPollInterval) {
+    clearInterval(heightPollInterval);
+    heightPollInterval = null;
+  }
+}
+
+/**
+ * Starts extending downward to fit result, up to display limit.
+ * As soon as query is submitted, starts immediately (extends to at least QUERY_PEEK).
+ */
+function startFitExtension(onComplete) {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed()) return;
+
+  // Reveal conversation CSS
+  windowManager?.setCollapsedCssState(false);
+
+  const currentBounds = win.getBounds();
+  const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
+
+  // Pre-extension position check: ensure at least MIN_PANEL_HEIGHT fits below top edge
+  const prePos = getPreExtensionPosition({
+    bounds: currentBounds,
+    workArea: display.workArea,
+    minPanelHeight: MIN_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN
+  });
+
+  if (prePos.shifted) {
+    win.setPosition(prePos.x, prePos.y);
+    currentBounds.x = prePos.x;
+    currentBounds.y = prePos.y;
+  }
+
+  const limit = computeHeightLimit({
+    windowTop: currentBounds.y,
+    workArea: display.workArea,
+    maxPanelHeight: MAX_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN
+  });
+
+  // Start immediately with bar + QUERY_PEEK so the window starts moving on submit
+  fitTargetHeight = Math.min(limit, Math.max(fitTargetHeight, COLLAPSED_HEIGHT + QUERY_PEEK));
+  currentState = makeState('engaged', true);
+  recordEngage();
+
+  activeAnimation = {
+    type: 'fit_extend',
+    startX: currentBounds.x,
+    startY: currentBounds.y,
+    currentH: currentBounds.height,
+    targetH: fitTargetHeight,
+    limit,
+    onComplete
+  };
+
+  startHeightPoller();
+  startTimer();
+}
+
+/**
+ * Starts appearance animation (from cursor capsule to prompt pill or restored fit height).
+ */
 function startAppearAnimation(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
-  const targetH = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+  const targetH = currentState.expanded ? Math.min(MAX_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, fitTargetHeight)) : COLLAPSED_HEIGHT;
   windowManager?.setCollapsedCssState(!currentState.expanded);
 
   const cursor = screen.getCursorScreenPoint();
@@ -156,88 +333,137 @@ function startAppearAnimation(onComplete) {
   startTimer();
 }
 
-function startDisappearAnimation(onComplete) {
+/**
+ * Two-phase close animation:
+ * Phase 1: Retract upward from expanded fit height to collapsed bar (240ms, ease-in-out).
+ * Phase 2: Shrink to capsule and glide into cursor center (200ms, ease-in).
+ */
+function startCloseAnimation(onComplete) {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed() || !win.isVisible()) {
+    if (onComplete) onComplete();
+    return;
+  }
+
+  // Interaction rules: immediate click-through, release focus
+  win.setIgnoreMouseEvents(true);
+  win.setFocusable(false);
+  win.blur();
+
+  stopHeightPoller();
+  currentState = transition(currentState, 'ALT_C'); // enters 'closing', preserves expanded
+
+  const currentBounds = win.getBounds();
+
+  if (currentBounds.height > COLLAPSED_HEIGHT) {
+    // Expanded: Phase 1 (retract upward to bar height)
+    activeAnimation = {
+      type: 'close_retract',
+      startTime: Date.now(),
+      duration: RETRACT_DURATION_MS,
+      startX: currentBounds.x,
+      startY: currentBounds.y,
+      startH: currentBounds.height,
+      targetH: COLLAPSED_HEIGHT,
+      onComplete
+    };
+  } else {
+    // Collapsed: Skip phase 1, go straight to Phase 2 (shrink and glide into cursor)
+    activeAnimation = {
+      type: 'close_glide',
+      startTime: Date.now(),
+      duration: GLIDE_DURATION_MS,
+      startX: currentBounds.x,
+      startY: currentBounds.y,
+      startW: currentBounds.width || PILL_WIDTH,
+      targetW: COLLAPSED_HEIGHT,
+      startH: COLLAPSED_HEIGHT,
+      onComplete
+    };
+  }
+
+  startTimer();
+}
+
+/**
+ * Reverses close animation if Alt+C is pressed while closing.
+ */
+function reverseCloseAnimation() {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed()) return;
+
+  if (activeAnimation?.type === 'close_glide') {
+    // In Phase 2: reverse back toward open cursor capsule
+    const currentBounds = win.getBounds();
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const targetH = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
+    const fullPos = computePosition({
+      cursor,
+      size: { width: PILL_WIDTH, height: targetH },
+      workArea: display.workArea,
+      offset: CURSOR_OFFSET
+    });
+
+    activeAnimation = {
+      type: 'appear',
+      startTime: Date.now(),
+      duration: Math.round(GROW_DURATION_MS * (currentBounds.width / PILL_WIDTH)),
+      startW: currentBounds.width,
+      targetW: PILL_WIDTH,
+      targetH,
+      isFlippedLeft: fullPos.x < cursor.x,
+      fullPos,
+      onComplete: null
+    };
+    currentState = transition(currentState, 'ALT_C'); // returns to following
+    return;
+  }
+
+  if (activeAnimation?.type === 'close_retract') {
+    // In Phase 1: reverse back downward to fit height
+    const currentBounds = win.getBounds();
+    activeAnimation = {
+      type: 'fit_extend',
+      startX: currentBounds.x,
+      startY: currentBounds.y,
+      currentH: currentBounds.height,
+      targetH: Math.max(MIN_PANEL_HEIGHT, fitTargetHeight),
+      limit: MAX_PANEL_HEIGHT,
+      onComplete: null
+    };
+    currentState = transition(currentState, 'ALT_C'); // returns to following
+    startHeightPoller();
+    return;
+  }
+}
+
+/**
+ * Collapse animation for Alt+N: Phase 1 only (retract to bar), then starts new chat.
+ */
+function startCollapseAnimation(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) {
     if (onComplete) onComplete();
     return;
   }
 
-  const cursor = screen.getCursorScreenPoint();
-  const currentBounds = win.getBounds();
-  const isFlippedLeft = currentBounds.x < cursor.x;
-
-  activeAnimation = {
-    type: 'disappear',
-    startTime: Date.now(),
-    duration: SHRINK_DURATION_MS,
-    startW: currentBounds.width || PILL_WIDTH,
-    targetW: COLLAPSED_HEIGHT,
-    currentH: currentBounds.height || COLLAPSED_HEIGHT,
-    isFlippedLeft,
-    onComplete
-  };
-
-  startTimer();
-}
-
-function startExpandAnimation(onComplete) {
-  const win = windowManager?.win;
-  if (!win || win.isDestroyed()) return;
-
-  // Reveal conversation CSS before animating downward
-  windowManager?.setCollapsedCssState(false);
-
-  const currentBounds = win.getBounds();
-  const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
-
-  // Clamp position to ensure 440 x 560 panel remains fully inside work area
-  const clamped = computePosition({
-    cursor: { x: currentBounds.x, y: currentBounds.y },
-    size: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
-    workArea: display.workArea,
-    offset: 0
-  });
-
-  // If running off bottom or right edge, move window once before animation starts
-  if (clamped.x !== currentBounds.x || clamped.y !== currentBounds.y) {
-    win.setPosition(clamped.x, clamped.y);
-    currentBounds.x = clamped.x;
-    currentBounds.y = clamped.y;
-  }
-
-  currentState = makeState(currentState.mode, true);
-  recordEngage();
-
-  activeAnimation = {
-    type: 'expand',
-    startTime: Date.now(),
-    duration: EXPAND_DURATION_MS,
-    startX: currentBounds.x,
-    startY: currentBounds.y,
-    startH: currentBounds.height,
-    targetH: PANEL_HEIGHT,
-    onComplete
-  };
-
-  startTimer();
-}
-
-function startCollapseAnimation(onComplete) {
-  const win = windowManager?.win;
-  if (!win || win.isDestroyed()) return;
-
+  stopHeightPoller();
   const currentBounds = win.getBounds();
 
   activeAnimation = {
-    type: 'collapse',
+    type: 'close_retract',
     startTime: Date.now(),
-    duration: COLLAPSE_DURATION_MS,
+    duration: RETRACT_DURATION_MS,
     startX: currentBounds.x,
     startY: currentBounds.y,
     startH: currentBounds.height,
     targetH: COLLAPSED_HEIGHT,
-    onComplete
+    isAltN: true,
+    onComplete: () => {
+      resetFitHeight();
+      if (onComplete) onComplete();
+    }
   };
 
   startTimer();
@@ -247,18 +473,19 @@ function tick() {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) {
     stopTimer();
+    stopHeightPoller();
     return;
   }
 
   const now = Date.now();
 
-  // 1. Process active animations
+  // 1. Process active animations (single timing source)
   if (activeAnimation) {
     const { type, startTime, duration, onComplete } = activeAnimation;
-    const elapsed = now - startTime;
-    const t = Math.min(1, elapsed / duration);
 
     if (type === 'appear') {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / duration);
       const progress = easeOutCubic(t);
       const w = Math.round(activeAnimation.startW + (activeAnimation.targetW - activeAnimation.startW) * progress);
       const h = activeAnimation.targetH;
@@ -285,91 +512,111 @@ function tick() {
         lastBounds = { x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: h };
         currentState = makeState('following', currentState.expanded);
         win.setIgnoreMouseEvents(true);
+        if (currentState.expanded) {
+          startHeightPoller();
+        }
         if (onComplete) onComplete();
       }
       return;
     }
 
-    if (type === 'disappear') {
-      const progress = easeInCubic(t);
-      const w = Math.round(activeAnimation.startW - (activeAnimation.startW - activeAnimation.targetW) * progress);
-      const h = activeAnimation.currentH;
+    if (type === 'fit_extend') {
+      const { startX, startY, limit } = activeAnimation;
+      let currentH = activeAnimation.currentH;
+      const targetH = Math.min(limit, activeAnimation.targetH);
 
-      const cursor = screen.getCursorScreenPoint();
-      const display = screen.getDisplayNearestPoint(cursor);
-      const fullPos = computePosition({
-        cursor,
-        size: { width: PILL_WIDTH, height: h },
-        workArea: display.workArea,
-        offset: CURSOR_OFFSET
-      });
+      if (currentH < targetH) {
+        // Exponential approach toward target height (about 120ms response time constant)
+        const alpha = Math.min(1, Math.max(0.08, 1 - Math.exp(-POLL_INTERVAL_MS / 120)));
+        const diff = targetH - currentH;
+        const step = Math.max(1, Math.round(diff * alpha));
+        currentH = Math.min(targetH, currentH + step);
+        activeAnimation.currentH = currentH;
 
-      const x = fullPos.x > cursor.x ? fullPos.x : (fullPos.x + PILL_WIDTH - w);
+        win.setBounds({ x: startX, y: startY, width: PILL_WIDTH, height: currentH });
+        windowManager.updateViewBounds(PILL_WIDTH, currentH);
+        lastBounds = { x: startX, y: startY, width: PILL_WIDTH, height: currentH };
+      } else {
+        // Target reached for current measurement
+        if (currentH >= targetH) {
+          if (activeAnimation.onComplete) {
+            const cb = activeAnimation.onComplete;
+            activeAnimation.onComplete = null;
+            cb();
+          }
+        }
+      }
+      // Note: do not null activeAnimation or stop timer while streaming, so subsequent target growth continues
+    }
 
-      win.setBounds({ x, y: fullPos.y, width: w, height: h });
-      windowManager.updateViewBounds(w, h);
+    if (type === 'close_retract') {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / duration);
+      const progress = easeInOutCubic(t);
+      const { startX, startY, startH, targetH, isAltN } = activeAnimation;
+      const h = Math.round(startH - (startH - targetH) * progress);
+
+      win.setBounds({ x: startX, y: startY, width: PILL_WIDTH, height: h });
+      windowManager.updateViewBounds(PILL_WIDTH, h);
+      lastBounds = { x: startX, y: startY, width: PILL_WIDTH, height: h };
 
       if (t >= 1) {
+        win.setBounds({ x: startX, y: startY, width: PILL_WIDTH, height: targetH });
+        windowManager.updateViewBounds(PILL_WIDTH, targetH);
+        windowManager?.setCollapsedCssState(true);
+
+        if (isAltN) {
+          // Alt+N completes at the end of retract phase
+          activeAnimation = null;
+          currentState = makeState('engaged', false);
+          if (onComplete) onComplete();
+          return;
+        }
+
+        // Hide transition: proceed to Phase 2 (shrink and glide into cursor center)
+        const b = win.getBounds();
+        activeAnimation = {
+          type: 'close_glide',
+          startTime: now,
+          duration: GLIDE_DURATION_MS,
+          startX: b.x,
+          startY: b.y,
+          startW: b.width,
+          targetW: COLLAPSED_HEIGHT,
+          startH: COLLAPSED_HEIGHT,
+          onComplete
+        };
+      }
+      return;
+    }
+
+    if (type === 'close_glide') {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / duration);
+      const progress = easeInCubic(t);
+      const { startX, startY, startW, targetW, startH } = activeAnimation;
+
+      // Sample cursor point on every frame so it stays accurate if mouse moves
+      const cursor = screen.getCursorScreenPoint();
+      const targetCenterX = Math.round(cursor.x - (COLLAPSED_HEIGHT / 2));
+      const targetCenterY = Math.round(cursor.y - (COLLAPSED_HEIGHT / 2));
+
+      const w = Math.round(startW - (startW - targetW) * progress);
+      const x = Math.round(startX + (targetCenterX - startX) * progress);
+      const y = Math.round(startY + (targetCenterY - startY) * progress);
+
+      win.setBounds({ x, y, width: w, height: startH });
+      windowManager.updateViewBounds(w, startH);
+      activeAnimation.currentW = w;
+
+      if (t >= 1) {
+        // Final capsule centered on cursor
+        win.setBounds({ x: targetCenterX, y: targetCenterY, width: COLLAPSED_HEIGHT, height: startH });
         activeAnimation = null;
         win.hide();
         stopTimer();
-        currentState = makeState('hidden', currentState.expanded);
-        if (onComplete) onComplete();
-      }
-      return;
-    }
-
-    if (type === 'expand') {
-      const progress = easeOutCubic(t);
-      const h = Math.round(activeAnimation.startH + (activeAnimation.targetH - activeAnimation.startH) * progress);
-      const x = activeAnimation.startX;
-      const y = activeAnimation.startY;
-
-      win.setBounds({ x, y, width: PANEL_WIDTH, height: h });
-      windowManager.updateViewBounds(PANEL_WIDTH, h);
-      lastBounds = { x, y, width: PANEL_WIDTH, height: h };
-
-      if (t >= 1) {
-        const { onComplete } = activeAnimation;
-        activeAnimation = null;
-        win.setBounds({
-          x,
-          y,
-          width: PANEL_WIDTH,
-          height: PANEL_HEIGHT
-        });
-        windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
-        lastBounds = { x, y, width: PANEL_WIDTH, height: PANEL_HEIGHT };
-        currentState = makeState('engaged', true);
-        recordEngage();
-        if (onComplete) onComplete();
-      }
-      return;
-    }
-
-    if (type === 'collapse') {
-      const progress = easeOutCubic(t);
-      const h = Math.round(activeAnimation.startH - (activeAnimation.startH - activeAnimation.targetH) * progress);
-      const x = activeAnimation.startX;
-      const y = activeAnimation.startY;
-
-      win.setBounds({ x, y, width: PILL_WIDTH, height: h });
-      windowManager.updateViewBounds(PILL_WIDTH, h);
-      lastBounds = { x, y, width: PILL_WIDTH, height: h };
-
-      if (t >= 1) {
-        const { onComplete } = activeAnimation;
-        activeAnimation = null;
-        win.setBounds({
-          x,
-          y,
-          width: PILL_WIDTH,
-          height: COLLAPSED_HEIGHT
-        });
-        windowManager.updateViewBounds(PILL_WIDTH, COLLAPSED_HEIGHT);
-        windowManager?.setCollapsedCssState(true);
-        lastBounds = { x, y, width: PILL_WIDTH, height: COLLAPSED_HEIGHT };
-        currentState = makeState(currentState.mode, false);
+        stopHeightPoller();
+        currentState = transition(currentState, 'ANIM_DONE');
         if (onComplete) onComplete();
       }
       return;
@@ -390,7 +637,7 @@ function tick() {
 
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
-    const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+    const height = currentState.expanded ? Math.min(MAX_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, fitTargetHeight)) : COLLAPSED_HEIGHT;
 
     const pos = computePosition({
       cursor,
@@ -466,11 +713,12 @@ function cancelAnimationAndSnap(targetState) {
   activeAnimation = null;
 
   if (targetState === 'hidden') {
-    currentState = transition(currentState, 'ALT_C');
+    currentState = transition(currentState, 'ANIM_DONE');
     stopTimer();
+    stopHeightPoller();
     if (win && !win.isDestroyed()) {
       win.hide();
-      const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+      const height = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
       windowManager.updateViewBounds(PILL_WIDTH, height);
     }
     return;
@@ -487,8 +735,9 @@ function cancelAnimationAndSnap(targetState) {
     recordEngage();
     if (win && !win.isDestroyed()) {
       const b = win.getBounds();
-      win.setBounds({ x: b.x, y: b.y, width: PANEL_WIDTH, height: PANEL_HEIGHT });
-      windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
+      const h = Math.max(MIN_PANEL_HEIGHT, fitTargetHeight);
+      win.setBounds({ x: b.x, y: b.y, width: PANEL_WIDTH, height: h });
+      windowManager.updateViewBounds(PANEL_WIDTH, h);
       win.setIgnoreMouseEvents(false);
       win.focus();
     }
@@ -502,7 +751,7 @@ function setupDisplayListeners() {
     if (currentState.mode === 'following' && windowManager?.win && !windowManager.win.isDestroyed()) {
       const cursor = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(cursor);
-      const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+      const height = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
       const pos = computePosition({
         cursor,
         size: { width: PILL_WIDTH, height },
@@ -526,6 +775,8 @@ module.exports = {
   getState,
   getMode,
   isExpanded,
+  getFitHeight,
+  resetFitHeight,
   setMode,
   setExpanded,
   recordTyping,
@@ -533,12 +784,15 @@ module.exports = {
   engage,
   disengageToFollowing,
   startAppearAnimation,
-  startDisappearAnimation,
-  startExpandAnimation,
+  startCloseAnimation,
+  reverseCloseAnimation,
+  startFitExtension,
   startCollapseAnimation,
   startTimer,
   stopTimer,
   isTimerRunning,
+  startHeightPoller,
+  stopHeightPoller,
   cancelAnimations,
   cancelAnimationAndSnap,
   setupDisplayListeners,

@@ -1,0 +1,377 @@
+{
+  "timestamp": "2026-11-30T07:18:59.994Z",
+  "environment": {
+    "os": "Microsoft Windows [Version 10.0.26300.10075]",
+    "electron": "v45.5.0"
+  },
+  "currentBehavior": {
+    "extend": {
+      "target": "fixed 560 px regardless of content",
+      "measuredFrames": 28,
+      "series": [
+        {
+          "elapsedMs": 0,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 70
+        },
+        {
+          "elapsedMs": 12,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 130
+        },
+        {
+          "elapsedMs": 24,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 185
+        },
+        {
+          "elapsedMs": 36,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 235
+        },
+        {
+          "elapsedMs": 48,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 280
+        },
+        {
+          "elapsedMs": 60,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 320
+        },
+        {
+          "elapsedMs": 72,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 356
+        },
+        {
+          "elapsedMs": 84,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 389
+        },
+        {
+          "elapsedMs": 96,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 417
+        },
+        {
+          "elapsedMs": 108,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 443
+        },
+        {
+          "elapsedMs": 120,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 464
+        },
+        {
+          "elapsedMs": 132,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 483
+        },
+        {
+          "elapsedMs": 144,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 500
+        },
+        {
+          "elapsedMs": 156,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 513
+        },
+        {
+          "elapsedMs": 168,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 525
+        },
+        {
+          "elapsedMs": 180,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 534
+        },
+        {
+          "elapsedMs": 192,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 541
+        },
+        {
+          "elapsedMs": 204,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 547
+        },
+        {
+          "elapsedMs": 216,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 552
+        },
+        {
+          "elapsedMs": 228,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 555
+        },
+        {
+          "elapsedMs": 240,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 557
+        },
+        {
+          "elapsedMs": 252,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 559
+        },
+        {
+          "elapsedMs": 264,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 559
+        },
+        {
+          "elapsedMs": 276,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 560
+        },
+        {
+          "elapsedMs": 288,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 560
+        },
+        {
+          "elapsedMs": 300,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 560
+        },
+        {
+          "elapsedMs": 312,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 560
+        },
+        {
+          "elapsedMs": 324,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 560
+        }
+      ]
+    },
+    "hideFromExpanded": {
+      "behavior": "instant snap to hide with no retract or cursor glide",
+      "series": [
+        {
+          "event": "Alt+C pressed while expanded (height 560)",
+          "elapsedMs": 0,
+          "height": 560,
+          "visible": true
+        },
+        {
+          "event": "cancelAnimationAndSnap(\"hidden\") called -> win.hide() instant snap",
+          "elapsedMs": 1,
+          "height": 560,
+          "visible": false
+        }
+      ]
+    },
+    "hideFromCollapsed": {
+      "behavior": "shrinks width horizontally in place without gliding into cursor center",
+      "series": [
+        {
+          "elapsedMs": 0,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 12,
+          "x": 100,
+          "y": 100,
+          "width": 440,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 24,
+          "x": 100,
+          "y": 100,
+          "width": 439,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 36,
+          "x": 100,
+          "y": 100,
+          "width": 436,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 48,
+          "x": 100,
+          "y": 100,
+          "width": 431,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 60,
+          "x": 100,
+          "y": 100,
+          "width": 423,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 72,
+          "x": 100,
+          "y": 100,
+          "width": 412,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 84,
+          "x": 100,
+          "y": 100,
+          "width": 396,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 96,
+          "x": 100,
+          "y": 100,
+          "width": 376,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 108,
+          "x": 100,
+          "y": 100,
+          "width": 351,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 120,
+          "x": 100,
+          "y": 100,
+          "width": 321,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 132,
+          "x": 100,
+          "y": 100,
+          "width": 285,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 144,
+          "x": 100,
+          "y": 100,
+          "width": 242,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 156,
+          "x": 100,
+          "y": 100,
+          "width": 192,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 168,
+          "x": 100,
+          "y": 100,
+          "width": 135,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 180,
+          "x": 100,
+          "y": 100,
+          "width": 70,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 192,
+          "x": 100,
+          "y": 100,
+          "width": 70,
+          "height": 70,
+          "targetGlideCenter": null
+        },
+        {
+          "elapsedMs": 204,
+          "x": 100,
+          "y": 100,
+          "width": 70,
+          "height": 70,
+          "targetGlideCenter": null
+        }
+      ]
+    }
+  }
+}

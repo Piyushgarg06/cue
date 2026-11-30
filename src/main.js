@@ -17,14 +17,16 @@ const {
   getState,
   getMode,
   isExpanded,
+  resetFitHeight,
   setMode,
   recordTyping,
   recordEngage,
   engage,
   disengageToFollowing,
   startAppearAnimation,
-  startDisappearAnimation,
-  startExpandAnimation,
+  startCloseAnimation,
+  reverseCloseAnimation,
+  startFitExtension,
   startCollapseAnimation,
   cancelAnimations,
   cancelAnimationAndSnap,
@@ -67,9 +69,13 @@ if (!gotSingleInstanceLock) {
     const win = windowManager.win;
     if (!win || win.isDestroyed() || !win.isVisible()) return;
 
+    // Alt+N during a close animation is strictly ignored
+    if (getMode() === 'closing') return;
+
     const navigateAndFocus = () => {
       const provider = PROVIDERS.gemini;
       windowManager.providerView.webContents.loadURL(provider.newChatUrl);
+      resetFitHeight();
       engage();
       recordEngage();
       windowManager.setCollapsedCssState(true);
@@ -90,10 +96,18 @@ if (!gotSingleInstanceLock) {
     try {
       const win = windowManager.win;
       const isVisible = win.isVisible();
+      const currentMode = getMode();
+
+      // Alt+C during close reverses it from current size and position
+      if (currentMode === 'closing') {
+        reverseCloseAnimation();
+        registerAltN();
+        return;
+      }
 
       if (isVisible) {
         unregisterAltN();
-        cancelAnimationAndSnap('hidden');
+        startCloseAnimation();
         return;
       }
 
@@ -118,7 +132,7 @@ if (!gotSingleInstanceLock) {
         return;
       }
 
-      // Normal mode: start appear animation (restores collapsed or expanded state)
+      // Normal mode: start appear animation (restores collapsed or fit expanded state)
       startAppearAnimation(() => {
         registerAltN();
       });
@@ -131,7 +145,7 @@ if (!gotSingleInstanceLock) {
   function handleInputEvent(event, input) {
     if (input.type !== 'keyDown') return;
 
-    // Record typing timestamp for the cursor-exit typing guard (1500 ms)
+    // Record typing timestamp for cursor-exit typing guard (1500 ms)
     recordTyping();
 
     // 1. Esc: disengage from engaged to following (keeps current height / expanded state)
@@ -142,7 +156,7 @@ if (!gotSingleInstanceLock) {
         disengageToFollowing();
         return;
       }
-      // Esc in following or hidden does nothing
+      // Esc in following, closing, or hidden does nothing
       return;
     }
 
@@ -152,7 +166,7 @@ if (!gotSingleInstanceLock) {
       if (mode === 'engaged' && !isExpanded()) {
         // Do NOT preventDefault! Let Gemini natively process the submit
         recordEngage();
-        startExpandAnimation(() => {
+        startFitExtension(() => {
           if (windowManager?.win && !windowManager.win.isDestroyed()) {
             windowManager.win.setIgnoreMouseEvents(false);
             windowManager.win.focus();

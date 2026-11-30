@@ -26,25 +26,45 @@ function transition(state, event) {
 
   // 1. Alt+C toggles:
   // hidden -> following, restoring the last expanded flag
-  // any visible -> hidden, remembering expanded
+  // closing -> following (reverses close animation)
+  // any visible -> closing (initiates two-phase close animation, remembering expanded)
   if (event === 'ALT_C') {
     if (current.mode === 'hidden') {
       return makeState('following', current.expanded);
     }
-    return makeState('hidden', current.expanded);
+    if (current.mode === 'closing') {
+      return makeState('following', current.expanded);
+    }
+    return makeState('closing', current.expanded);
   }
 
-  // 2. Alt+N from any visible state -> engaged, collapsed, new chat
+  // 2. Alt+N:
+  // Ignored during closing
+  // From any visible state -> engaged, collapsed, new chat
   if (event === 'ALT_N') {
+    if (current.mode === 'closing') {
+      return makeState('closing', current.expanded);
+    }
     if (current.mode !== 'hidden') {
       return makeState('engaged', false);
     }
     return makeState('hidden', false);
   }
 
+  // 3. ANIM_DONE completes transitions:
+  if (event === 'ANIM_DONE') {
+    if (current.mode === 'closing') {
+      return makeState('hidden', current.expanded);
+    }
+    return makeState(current.mode, current.expanded);
+  }
+
   switch (current.mode) {
     case 'hidden':
       return makeState('hidden', current.expanded);
+
+    case 'closing':
+      return makeState('closing', current.expanded);
 
     case 'following':
       // Ctrl held for threshold -> engaged

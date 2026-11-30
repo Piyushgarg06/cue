@@ -14,6 +14,9 @@
  * - .text-input-field: The rounded prompt capsule (40 CSS px radius).
  * - chat-window, infinite-scroller, .conversation-container, main:
  *   Responses area positioned below the prompt bar at top: 104 CSS px, scrolling independently with zero empty gap.
+ * - Results scroller anchor for numeric scrollHeight check:
+ *   infinite-scroller, .chat-history, .conversation-container
+ *   (polled read-only every 150 ms during streaming, returning single number scrollHeight only).
  */
 
 /* 1. Global Page Lock & Surface Background (#131314 matches Gemini dark surface) */

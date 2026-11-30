@@ -15,9 +15,21 @@ const PANEL_RADIUS = 20;
 
 const CURSOR_OFFSET = 16;
 
-// Expanded answering panel dimensions: 440 x 560 px
+// Expanded answering panel dimensions: 440 x 560 px (fallback)
 const PANEL_WIDTH = 440;
 const PANEL_HEIGHT = 560;
+
+// Fit-to-result extension and limit constants (Fix Brief 3)
+const MAX_PANEL_HEIGHT = 720;
+const MIN_PANEL_HEIGHT = 360;
+const DEFAULT_FALLBACK_HEIGHT = 560;
+const QUERY_PEEK = 120;
+const BOTTOM_PADDING = 16;
+const LIMIT_MARGIN = 8;
+
+// Height polling constants
+const HEIGHT_POLL_INTERVAL_MS = 150;
+const HEIGHT_IDLE_TIMEOUT_MS = 5000;
 
 // Cursor-exit rule constants (pure function, single place)
 const CURSOR_EXIT_MARGIN = 12; // 12 px margin beyond window rectangle
@@ -33,6 +45,10 @@ const GROW_DURATION_MS = 220; // Snappy appear
 const SHRINK_DURATION_MS = 180; // Smooth collapse back into cursor
 const EXPAND_DURATION_MS = 300; // Fluid downward expansion (ease-out)
 const COLLAPSE_DURATION_MS = 220; // Swift collapse back to prompt pill
+const RETRACT_DURATION_MS = 240; // Retract upward to bar height (Phase 1)
+const GLIDE_DURATION_MS = 200; // Shrink and glide into cursor center (Phase 2)
+const TOTAL_HIDE_MAX_EXPANDED_MS = 450;
+const TOTAL_HIDE_MAX_COLLAPSED_MS = 200;
 
 const CTRL_HOLD_THRESHOLD_MS = 250;
 
@@ -49,6 +65,14 @@ module.exports = {
   CURSOR_OFFSET,
   PANEL_WIDTH,
   PANEL_HEIGHT,
+  MAX_PANEL_HEIGHT,
+  MIN_PANEL_HEIGHT,
+  DEFAULT_FALLBACK_HEIGHT,
+  QUERY_PEEK,
+  BOTTOM_PADDING,
+  LIMIT_MARGIN,
+  HEIGHT_POLL_INTERVAL_MS,
+  HEIGHT_IDLE_TIMEOUT_MS,
   CURSOR_EXIT_MARGIN,
   CURSOR_EXIT_MIN_DELTA,
   TYPING_GUARD_MS,
@@ -58,5 +82,9 @@ module.exports = {
   SHRINK_DURATION_MS,
   EXPAND_DURATION_MS,
   COLLAPSE_DURATION_MS,
+  RETRACT_DURATION_MS,
+  GLIDE_DURATION_MS,
+  TOTAL_HIDE_MAX_EXPANDED_MS,
+  TOTAL_HIDE_MAX_COLLAPSED_MS,
   CTRL_HOLD_THRESHOLD_MS
 };
