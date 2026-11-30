@@ -170,6 +170,15 @@ function createOverlayWindow() {
     }
   }
 
+  web.on('dom-ready', () => {
+    try {
+      web.setZoomFactor(0.67);
+    } catch {
+      // Ignored
+    }
+    applyRestyling();
+  });
+
   web.on('did-finish-load', () => {
     try {
       web.setZoomFactor(0.67);
