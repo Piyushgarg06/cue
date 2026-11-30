@@ -3,18 +3,25 @@ const path = require('path');
 
 app.setName('Cue');
 app.setPath('userData', path.join(app.getPath('appData'), 'Cue'));
+
 const { createOverlayWindow } = require('./window');
 const { computePosition } = require('./position');
 const {
   PILL_WIDTH,
-  PILL_HEIGHT,
+  COLLAPSED_HEIGHT,
   PANEL_WIDTH,
   PANEL_HEIGHT
 } = require('./constants');
 const {
   setWindowManager,
+  getState,
   getMode,
+  isExpanded,
   setMode,
+  recordTyping,
+  recordEngage,
+  engage,
+  disengageToFollowing,
   startAppearAnimation,
   startDisappearAnimation,
   startExpandAnimation,
@@ -23,7 +30,6 @@ const {
   cancelAnimationAndSnap,
   setupDisplayListeners
 } = require('./follower');
-const { transition } = require('./state');
 const { PROVIDERS } = require('./provider');
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -32,6 +38,52 @@ if (!gotSingleInstanceLock) {
 } else {
   let windowManager = null;
   let tray = null;
+  let isAltNRegistered = false;
+
+  function registerAltN() {
+    if (isAltNRegistered) return;
+    try {
+      const success = globalShortcut.register('Alt+N', () => {
+        handleAltN();
+      });
+      isAltNRegistered = success;
+    } catch {
+      isAltNRegistered = false;
+    }
+  }
+
+  function unregisterAltN() {
+    if (!isAltNRegistered) return;
+    try {
+      globalShortcut.unregister('Alt+N');
+      isAltNRegistered = false;
+    } catch {
+      // Ignored
+    }
+  }
+
+  function handleAltN() {
+    if (!windowManager) return;
+    const win = windowManager.win;
+    if (!win || win.isDestroyed() || !win.isVisible()) return;
+
+    const navigateAndFocus = () => {
+      const provider = PROVIDERS.gemini;
+      windowManager.providerView.webContents.loadURL(provider.newChatUrl);
+      engage();
+      recordEngage();
+      windowManager.setCollapsedCssState(true);
+    };
+
+    if (isExpanded()) {
+      startCollapseAnimation(() => {
+        navigateAndFocus();
+      });
+    } else {
+      navigateAndFocus();
+    }
+  }
+
   function toggleOverlay() {
     if (!windowManager) return;
 
@@ -40,6 +92,7 @@ if (!gotSingleInstanceLock) {
       const isVisible = win.isVisible();
 
       if (isVisible) {
+        unregisterAltN();
         cancelAnimationAndSnap('hidden');
         return;
       }
@@ -47,7 +100,7 @@ if (!gotSingleInstanceLock) {
       const isFallback = windowManager.getIsFallbackMode();
       if (isFallback) {
         // Fallback mode: show full 440 x 560 panel so user can sign in or view status
-        setMode('answering');
+        setMode('engaged');
         const cursor = screen.getCursorScreenPoint();
         const display = screen.getDisplayNearestPoint(cursor);
         const pos = computePosition({
@@ -61,12 +114,15 @@ if (!gotSingleInstanceLock) {
         win.setIgnoreMouseEvents(false);
         win.show();
         win.focus();
+        registerAltN();
         return;
       }
 
-      // Normal mode: start appear animation for the prompt-only pill
-      setMode('following');
-      startAppearAnimation();
+      // Normal mode: start appear animation (restores collapsed or expanded state)
+      startAppearAnimation(() => {
+        registerAltN();
+      });
+      registerAltN();
     } catch {
       // Ignored
     }
@@ -75,47 +131,35 @@ if (!gotSingleInstanceLock) {
   function handleInputEvent(event, input) {
     if (input.type !== 'keyDown') return;
 
-    // 1. Esc: disengage or collapse (or cancel in-flight animations)
+    // Record typing timestamp for the cursor-exit typing guard (1500 ms)
+    recordTyping();
+
+    // 1. Esc: disengage from engaged to following (keeps current height / expanded state)
     if (input.key === 'Escape') {
       const mode = getMode();
-      if (mode === 'answering') {
-        event.preventDefault();
-        const next = transition('answering', 'ESC');
-        setMode(next);
-        startCollapseAnimation(() => {
-          windowManager.win.setIgnoreMouseEvents(true);
-        });
-        return;
-      }
       if (mode === 'engaged') {
         event.preventDefault();
-        const next = transition('engaged', 'ESC');
-        setMode(next);
-        windowManager.win.setIgnoreMouseEvents(true);
+        disengageToFollowing();
         return;
       }
-      // If escaping during in-flight extend or follow
-      cancelAnimationAndSnap('following');
+      // Esc in following or hidden does nothing
       return;
     }
 
-    // 2. Ctrl+Shift+N: New chat
-    if (input.control && input.shift && input.key.toLowerCase() === 'n') {
-      event.preventDefault();
-      const provider = PROVIDERS.gemini;
-      windowManager.providerView.webContents.loadURL(provider.newChatUrl);
-      return;
-    }
-
-    // 3. Enter without Shift while engaged: submit detection
+    // 2. Enter without Shift while engaged and collapsed: submit detection
     if (input.key === 'Enter' && !input.shift) {
       const mode = getMode();
-      if (mode === 'engaged') {
+      if (mode === 'engaged' && !isExpanded()) {
         // Do NOT preventDefault! Let Gemini natively process the submit
-        const next = transition('engaged', 'SUBMIT');
-        setMode(next);
+        recordEngage();
         startExpandAnimation(() => {
-          windowManager.win.setIgnoreMouseEvents(false);
+          if (windowManager?.win && !windowManager.win.isDestroyed()) {
+            windowManager.win.setIgnoreMouseEvents(false);
+            windowManager.win.focus();
+            if (windowManager?.providerView?.webContents && !windowManager.providerView.webContents.isDestroyed()) {
+              windowManager.providerView.webContents.focus();
+            }
+          }
         });
       }
     }
@@ -150,10 +194,8 @@ if (!gotSingleInstanceLock) {
           click: () => toggleOverlay()
         },
         {
-          label: 'New Chat (Ctrl+Shift+N)',
-          click: () => {
-            windowManager.providerView.webContents.loadURL(PROVIDERS.gemini.newChatUrl);
-          }
+          label: 'New Chat (Alt+N)',
+          click: () => handleAltN()
         },
         { type: 'separator' },
         {
@@ -182,6 +224,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
+    unregisterAltN();
     globalShortcut.unregisterAll();
   });
 

@@ -1,0 +1,50 @@
+{
+  "timestamp": "2026-11-30T07:17:07.985Z",
+  "collapsed": {
+    "windowSize": {
+      "width": 440,
+      "height": 70
+    },
+    "promptBar": {
+      "cssWidth": 633,
+      "cssHeight": 80,
+      "windowWidth": 424,
+      "windowHeight": 54,
+      "insetTopWindowPx": 8,
+      "insetLeftWindowPx": 8,
+      "insetRightWindowPx": 8,
+      "insetBottomWindowPx": 9
+    },
+    "buttons": {
+      "plusVisible": true,
+      "micVisible": true,
+      "textareaVisible": true
+    },
+    "conversationHidden": true,
+    "hasHorizontalScroll": false
+  },
+  "expanded": {
+    "windowSize": {
+      "width": 440,
+      "height": 560
+    },
+    "promptBar": {
+      "topWindowPx": 8,
+      "heightWindowPx": 54,
+      "position": "fixed"
+    },
+    "chatHistory": {
+      "topWindowPx": 0,
+      "heightWindowPx": 0,
+      "overflowY": "auto",
+      "display": "block"
+    },
+    "scrimDisplay": "none",
+    "gradientDisplay": "none",
+    "surfaceBackgroundColor": "rgb(19, 19, 20)",
+    "typography": {
+      "textareaFontSize": "17.6px",
+      "textareaLineHeight": "24.64px"
+    }
+  }
+}

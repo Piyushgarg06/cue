@@ -17,7 +17,8 @@
  */
 
 /* 1. Global Page Lock & Surface Background (#131314 matches Gemini dark surface) */
-html, body {
+html,
+body {
   background-color: #131314 !important;
   color: #e3e3e3 !important;
   margin: 0 !important;
@@ -27,7 +28,7 @@ html, body {
   overflow: hidden !important;
   box-sizing: border-box !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 48px !important;
+  border-radius: 30px !important; /* 20 window px at 0.67 zoom */
   font-family: 'Google Sans', Roboto, Arial, sans-serif !important;
 }
 
@@ -35,6 +36,9 @@ html, body {
 bard-sidenav,
 side-navigation,
 mat-sidenav,
+:not(body)[class*="side-navigation"],
+:not(body)[class*="sidebar"],
+:not(body)[class*="sidenav"],
 header,
 [role="banner"],
 .top-bar,
@@ -47,7 +51,7 @@ header,
 [class*="disclaimer"],
 bard-disclaimer,
 footer,
-.bottom-container > *:not(input-container):not(input-area):not(bard-input-area):not([class*="input"]),
+.bottom-container>*:not(input-container):not(input-area):not(bard-input-area):not([class*="input"]),
 toolbox-drawer,
 .toolbox-drawer {
   display: none !important;
@@ -102,6 +106,7 @@ input-container,
 input-area-v2 {
   position: fixed !important;
   top: 12px !important;
+  bottom: auto !important;
   left: 12px !important;
   width: calc(100% - 24px) !important;
   height: 80px !important;
@@ -204,7 +209,8 @@ div[contenteditable="true"],
   flex: 1 1 auto !important;
   min-width: 140px !important;
   width: 100% !important;
-  font-size: 17.6px !important; /* Scaled ~10% via FONT_SCALE */
+  font-size: 17.6px !important;
+  /* Scaled ~10% via FONT_SCALE */
   line-height: 1.4 !important;
   max-height: 52px !important;
   padding: 0 6px !important;
@@ -234,7 +240,8 @@ infinite-scroller,
 .conversation-container,
 [class*="conversation-container"] {
   position: absolute !important;
-  top: 104px !important; /* 80px bar + 24px insets */
+  top: 104px !important;
+  /* 80px bar + 24px insets */
   bottom: 0 !important;
   left: 0 !important;
   width: 100% !important;
@@ -270,21 +277,26 @@ model-response,
   line-height: 1.5 !important;
 }
 
-code, pre, pre code {
+code,
+pre,
+pre code {
   font-size: 15.4px !important;
 }
 
 /* 10. Refined Thin Scrollbar (No track, thin rounded low-contrast thumb) */
 ::-webkit-scrollbar {
-  width: 5px !important;
+  width: 6px !important;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent !important;
 }
+
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.16) !important;
   border-radius: 3px !important;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.28) !important;
 }

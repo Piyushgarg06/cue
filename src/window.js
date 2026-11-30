@@ -1,5 +1,6 @@
 const { BrowserWindow, WebContentsView, shell } = require('electron');
 const fs = require('fs');
+const path = require('path');
 const {
   PILL_WIDTH,
   PILL_HEIGHT,
@@ -278,7 +279,8 @@ function createOverlayWindow() {
     getIsFallbackMode: () => isFallbackMode,
     updateViewBounds,
     applyRestyling,
-    checkPromptHealth
+    checkPromptHealth,
+    setCollapsedCssState
   };
 }
 

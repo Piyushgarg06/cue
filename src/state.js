@@ -1,45 +1,75 @@
 /**
- * Pure state transition function for Cue v0.4.
- * Modes: 'hidden', 'following', 'engaged', 'answering'
+ * Pure state transition function for Cue.
+ * States: 'hidden', 'following', 'engaged', each with an expanded flag.
  *
- * @param {string} state - Current mode.
- * @param {string} event - Action event ('ALT_C', 'CTRL_HOLD', 'CTRL_RELEASE_INSIDE', 'CTRL_RELEASE_OUTSIDE', 'SUBMIT', 'ESC', 'DISENGAGE')
- * @returns {string} New state mode.
+ * @param {{ mode: string, expanded: boolean } | string} state - Current state.
+ * @param {string} event - Action event ('ALT_C', 'CTRL_HOLD', 'CURSOR_EXIT', 'ESC', 'SUBMIT', 'ALT_N', 'DISENGAGE')
+ * @returns {{ mode: string, expanded: boolean, toString: Function, valueOf: Function }} New state.
  */
+function makeState(mode, expanded) {
+  return {
+    mode,
+    expanded: Boolean(expanded),
+    toString() {
+      return this.mode;
+    },
+    valueOf() {
+      return this.mode;
+    }
+  };
+}
+
 function transition(state, event) {
+  const current = typeof state === 'string'
+    ? { mode: state === 'answering' ? 'engaged' : state, expanded: state === 'answering' }
+    : { mode: state.mode || 'hidden', expanded: Boolean(state.expanded) };
+
+  // 1. Alt+C toggles:
+  // hidden -> following, restoring the last expanded flag
+  // any visible -> hidden, remembering expanded
   if (event === 'ALT_C') {
-    // Alt+C toggles between hidden and following, or immediately hides from any active mode.
-    return state === 'hidden' ? 'following' : 'hidden';
+    if (current.mode === 'hidden') {
+      return makeState('following', current.expanded);
+    }
+    return makeState('hidden', current.expanded);
   }
 
-  switch (state) {
+  // 2. Alt+N from any visible state -> engaged, collapsed, new chat
+  if (event === 'ALT_N') {
+    if (current.mode !== 'hidden') {
+      return makeState('engaged', false);
+    }
+    return makeState('hidden', false);
+  }
+
+  switch (current.mode) {
     case 'hidden':
-      return 'hidden';
+      return makeState('hidden', current.expanded);
 
     case 'following':
-      if (event === 'CTRL_HOLD') return 'engaged';
-      return 'following';
+      // Ctrl held for threshold -> engaged
+      if (event === 'CTRL_HOLD') {
+        return makeState('engaged', current.expanded);
+      }
+      return makeState('following', current.expanded);
 
     case 'engaged':
-      if (event === 'ESC' || event === 'CTRL_RELEASE_OUTSIDE' || event === 'DISENGAGE') {
-        return 'following';
+      // Cursor exit or Esc -> following (keeps expanded)
+      if (event === 'CURSOR_EXIT' || event === 'ESC' || event === 'DISENGAGE' || event === 'CTRL_RELEASE_OUTSIDE') {
+        return makeState('following', current.expanded);
       }
+      // Submit detected -> engaged, expanded
       if (event === 'SUBMIT') {
-        return 'answering';
+        return makeState('engaged', true);
       }
-      return 'engaged';
-
-    case 'answering':
-      if (event === 'ESC') {
-        return 'following';
-      }
-      return 'answering';
+      return makeState('engaged', current.expanded);
 
     default:
-      return 'hidden';
+      return makeState('hidden', false);
   }
 }
 
 module.exports = {
-  transition
+  transition,
+  makeState
 };

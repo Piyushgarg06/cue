@@ -1,38 +1,114 @@
 const { screen } = require('electron');
 const { computePosition } = require('./position');
 const { isCtrlDown } = require('./ctrl-detector');
+const { shouldDisengage } = require('./cursor-exit');
+const { transition, makeState } = require('./state');
 const {
   PILL_WIDTH,
   PILL_HEIGHT,
   PROMPT_HEIGHT,
+  COLLAPSED_HEIGHT,
   PANEL_WIDTH,
   PANEL_HEIGHT,
   CURSOR_OFFSET,
   GROW_DURATION_MS,
   SHRINK_DURATION_MS,
   EXPAND_DURATION_MS,
-  COLLAPSE_DURATION_MS
+  COLLAPSE_DURATION_MS,
+  CTRL_HOLD_THRESHOLD_MS
 } = require('./constants');
 
-const POLL_INTERVAL_MS = 12; // High-precision frame timing for smooth 60/120Hz transitions
+const POLL_INTERVAL_MS = 12; // High-precision frame timing for smooth transitions
 
 let timer = null;
 let windowManager = null;
-let currentMode = 'hidden'; // 'hidden' | 'following' | 'engaged' | 'answering'
+let currentState = makeState('hidden', false);
 
 let activeAnimation = null;
-let lastBounds = { x: 0, y: 0, width: PILL_WIDTH, height: PILL_HEIGHT };
+let lastBounds = { x: 0, y: 0, width: PILL_WIDTH, height: COLLAPSED_HEIGHT };
+
+let ctrlHoldTime = 0;
+let engageTime = 0;
+let lastTypingTime = 0;
+let anchorCursor = null;
 
 function setWindowManager(wm) {
   windowManager = wm;
 }
 
+function getState() {
+  return currentState;
+}
+
 function getMode() {
-  return currentMode;
+  return currentState.mode;
+}
+
+function isExpanded() {
+  return currentState.expanded;
 }
 
 function setMode(mode) {
-  currentMode = mode;
+  if (typeof mode === 'string') {
+    currentState = makeState(mode, currentState.expanded);
+  } else if (mode && typeof mode.mode === 'string') {
+    currentState = makeState(mode.mode, Boolean(mode.expanded));
+  }
+}
+
+function setExpanded(expanded) {
+  currentState = makeState(currentState.mode, Boolean(expanded));
+}
+
+function recordTyping() {
+  lastTypingTime = Date.now();
+}
+
+function recordEngage() {
+  engageTime = Date.now();
+  try {
+    anchorCursor = screen.getCursorScreenPoint();
+  } catch {
+    anchorCursor = null;
+  }
+}
+
+function engage() {
+  currentState = transition(currentState, 'CTRL_HOLD');
+  ctrlHoldTime = 0;
+  recordEngage();
+
+  const win = windowManager?.win;
+  if (win && !win.isDestroyed()) {
+    win.setIgnoreMouseEvents(false);
+    win.setFocusable(true);
+    win.show();
+    win.focus();
+    if (windowManager?.providerView?.webContents && !windowManager.providerView.webContents.isDestroyed()) {
+      windowManager.providerView.webContents.focus();
+    }
+  }
+}
+
+function disengageToFollowing() {
+  currentState = transition(currentState, 'CURSOR_EXIT');
+  ctrlHoldTime = 0;
+
+  const win = windowManager?.win;
+  if (win && !win.isDestroyed()) {
+    win.setIgnoreMouseEvents(true);
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+    const pos = computePosition({
+      cursor,
+      size: { width: PILL_WIDTH, height },
+      workArea: display.workArea,
+      offset: CURSOR_OFFSET
+    });
+    lastBounds = { x: pos.x, y: pos.y, width: PILL_WIDTH, height };
+    win.setBounds(lastBounds);
+  }
 }
 
 // Cubic ease out
@@ -49,11 +125,14 @@ function startAppearAnimation(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
+  const targetH = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+  windowManager?.setCollapsedCssState(!currentState.expanded);
+
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
   const fullPos = computePosition({
     cursor,
-    size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+    size: { width: PILL_WIDTH, height: targetH },
     workArea: display.workArea,
     offset: CURSOR_OFFSET
   });
@@ -64,14 +143,15 @@ function startAppearAnimation(onComplete) {
     type: 'appear',
     startTime: Date.now(),
     duration: GROW_DURATION_MS,
-    startW: PILL_HEIGHT,
+    startW: COLLAPSED_HEIGHT,
     targetW: PILL_WIDTH,
+    targetH,
     isFlippedLeft,
     fullPos,
     onComplete
   };
 
-  win.show();
+  win.showInactive();
   win.setIgnoreMouseEvents(true);
   startTimer();
 }
@@ -92,7 +172,8 @@ function startDisappearAnimation(onComplete) {
     startTime: Date.now(),
     duration: SHRINK_DURATION_MS,
     startW: currentBounds.width || PILL_WIDTH,
-    targetW: PILL_HEIGHT,
+    targetW: COLLAPSED_HEIGHT,
+    currentH: currentBounds.height || COLLAPSED_HEIGHT,
     isFlippedLeft,
     onComplete
   };
@@ -103,6 +184,9 @@ function startDisappearAnimation(onComplete) {
 function startExpandAnimation(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
+
+  // Reveal conversation CSS before animating downward
+  windowManager?.setCollapsedCssState(false);
 
   const currentBounds = win.getBounds();
   const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
@@ -121,6 +205,9 @@ function startExpandAnimation(onComplete) {
     currentBounds.x = clamped.x;
     currentBounds.y = clamped.y;
   }
+
+  currentState = makeState(currentState.mode, true);
+  recordEngage();
 
   activeAnimation = {
     type: 'expand',
@@ -149,7 +236,7 @@ function startCollapseAnimation(onComplete) {
     startX: currentBounds.x,
     startY: currentBounds.y,
     startH: currentBounds.height,
-    targetH: PROMPT_HEIGHT,
+    targetH: COLLAPSED_HEIGHT,
     onComplete
   };
 
@@ -174,27 +261,30 @@ function tick() {
     if (type === 'appear') {
       const progress = easeOutCubic(t);
       const w = Math.round(activeAnimation.startW + (activeAnimation.targetW - activeAnimation.startW) * progress);
+      const h = activeAnimation.targetH;
 
       const cursor = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(cursor);
       const fullPos = computePosition({
         cursor,
-        size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+        size: { width: PILL_WIDTH, height: h },
         workArea: display.workArea,
         offset: CURSOR_OFFSET
       });
 
       const x = fullPos.x > cursor.x ? fullPos.x : (fullPos.x + PILL_WIDTH - w);
 
-      win.setBounds({ x, y: fullPos.y, width: w, height: PILL_HEIGHT });
-      windowManager.updateViewBounds(w, PILL_HEIGHT);
-      lastBounds = { x, y: fullPos.y, width: w, height: PILL_HEIGHT };
+      win.setBounds({ x, y: fullPos.y, width: w, height: h });
+      windowManager.updateViewBounds(w, h);
+      lastBounds = { x, y: fullPos.y, width: w, height: h };
 
       if (t >= 1) {
         activeAnimation = null;
-        win.setBounds({ x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: PILL_HEIGHT });
-        windowManager.updateViewBounds(PILL_WIDTH, PILL_HEIGHT);
-        lastBounds = { x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: PILL_HEIGHT };
+        win.setBounds({ x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: h });
+        windowManager.updateViewBounds(PILL_WIDTH, h);
+        lastBounds = { x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: h };
+        currentState = makeState('following', currentState.expanded);
+        win.setIgnoreMouseEvents(true);
         if (onComplete) onComplete();
       }
       return;
@@ -203,25 +293,27 @@ function tick() {
     if (type === 'disappear') {
       const progress = easeInCubic(t);
       const w = Math.round(activeAnimation.startW - (activeAnimation.startW - activeAnimation.targetW) * progress);
+      const h = activeAnimation.currentH;
 
       const cursor = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(cursor);
       const fullPos = computePosition({
         cursor,
-        size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+        size: { width: PILL_WIDTH, height: h },
         workArea: display.workArea,
         offset: CURSOR_OFFSET
       });
 
       const x = fullPos.x > cursor.x ? fullPos.x : (fullPos.x + PILL_WIDTH - w);
 
-      win.setBounds({ x, y: fullPos.y, width: w, height: PILL_HEIGHT });
-      windowManager.updateViewBounds(w, PILL_HEIGHT);
+      win.setBounds({ x, y: fullPos.y, width: w, height: h });
+      windowManager.updateViewBounds(w, h);
 
       if (t >= 1) {
         activeAnimation = null;
         win.hide();
         stopTimer();
+        currentState = makeState('hidden', currentState.expanded);
         if (onComplete) onComplete();
       }
       return;
@@ -248,7 +340,8 @@ function tick() {
         });
         windowManager.updateViewBounds(PANEL_WIDTH, PANEL_HEIGHT);
         lastBounds = { x, y, width: PANEL_WIDTH, height: PANEL_HEIGHT };
-        stopTimer();
+        currentState = makeState('engaged', true);
+        recordEngage();
         if (onComplete) onComplete();
       }
       return;
@@ -271,45 +364,79 @@ function tick() {
           x,
           y,
           width: PILL_WIDTH,
-          height: PROMPT_HEIGHT
+          height: COLLAPSED_HEIGHT
         });
-        windowManager.updateViewBounds(PILL_WIDTH, PROMPT_HEIGHT);
-        lastBounds = { x, y, width: PILL_WIDTH, height: PROMPT_HEIGHT };
+        windowManager.updateViewBounds(PILL_WIDTH, COLLAPSED_HEIGHT);
+        windowManager?.setCollapsedCssState(true);
+        lastBounds = { x, y, width: PILL_WIDTH, height: COLLAPSED_HEIGHT };
+        currentState = makeState(currentState.mode, false);
         if (onComplete) onComplete();
       }
       return;
     }
   }
 
-  // 2. Cursor tracking and Ctrl discharge detection
-  if (currentMode === 'following') {
-    // Discharge from cursor as soon as Ctrl is held or clicked
+  // 2. Following mode: cursor tracking and hold-Ctrl engagement (>= 250 ms)
+  if (currentState.mode === 'following') {
     if (isCtrlDown()) {
-      currentMode = 'engaged';
-      if (win && !win.isDestroyed()) {
-        win.setIgnoreMouseEvents(false);
-        win.focus();
-        if (windowManager?.providerView?.webContents && !windowManager.providerView.webContents.isDestroyed()) {
-          windowManager.providerView.webContents.focus();
-        }
+      ctrlHoldTime += POLL_INTERVAL_MS;
+      if (ctrlHoldTime >= CTRL_HOLD_THRESHOLD_MS) {
+        engage();
+        return;
       }
-      return;
+    } else {
+      ctrlHoldTime = 0;
     }
 
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
+    const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+
     const pos = computePosition({
       cursor,
-      size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+      size: { width: PILL_WIDTH, height },
       workArea: display.workArea,
       offset: CURSOR_OFFSET
     });
 
-    if (pos.x !== lastBounds.x || pos.y !== lastBounds.y) {
+    if (pos.x !== lastBounds.x || pos.y !== lastBounds.y || lastBounds.height !== height) {
       lastBounds.x = pos.x;
       lastBounds.y = pos.y;
-      const currentH = win.getBounds().height;
-      win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height: currentH });
+      lastBounds.height = height;
+      win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height });
+    }
+    return;
+  }
+
+  // 3. Engaged mode: cursor exit detection
+  if (currentState.mode === 'engaged') {
+    const cursor = screen.getCursorScreenPoint();
+    const currentBounds = win.getBounds();
+
+    const isInsideWindow = (
+      cursor.x >= currentBounds.x &&
+      cursor.x <= currentBounds.x + currentBounds.width &&
+      cursor.y >= currentBounds.y &&
+      cursor.y <= currentBounds.y + currentBounds.height
+    );
+
+    if (isInsideWindow) {
+      anchorCursor = cursor;
+    }
+
+    const shouldExit = shouldDisengage({
+      mode: 'engaged',
+      isCtrlDown: isCtrlDown(),
+      cursor,
+      windowBounds: currentBounds,
+      anchorCursor,
+      now,
+      engageTime,
+      lastTypingTime
+    });
+
+    if (shouldExit) {
+      disengageToFollowing();
     }
   }
 }
@@ -339,30 +466,25 @@ function cancelAnimationAndSnap(targetState) {
   activeAnimation = null;
 
   if (targetState === 'hidden') {
-    currentMode = 'hidden';
+    currentState = transition(currentState, 'ALT_C');
     stopTimer();
     if (win && !win.isDestroyed()) {
       win.hide();
-      windowManager.updateViewBounds(PILL_WIDTH, PROMPT_HEIGHT);
+      const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
+      windowManager.updateViewBounds(PILL_WIDTH, height);
     }
     return;
   }
 
   if (targetState === 'following') {
-    currentMode = 'following';
-    if (win && !win.isDestroyed()) {
-      const b = win.getBounds();
-      win.setBounds({ x: b.x, y: b.y, width: PILL_WIDTH, height: PROMPT_HEIGHT });
-      windowManager.updateViewBounds(PILL_WIDTH, PROMPT_HEIGHT);
-      win.setIgnoreMouseEvents(true);
-    }
+    disengageToFollowing();
     startTimer();
     return;
   }
 
-  if (targetState === 'answering') {
-    currentMode = 'answering';
-    stopTimer();
+  if (targetState === 'answering' || targetState === 'engaged') {
+    currentState = makeState('engaged', true);
+    recordEngage();
     if (win && !win.isDestroyed()) {
       const b = win.getBounds();
       win.setBounds({ x: b.x, y: b.y, width: PANEL_WIDTH, height: PANEL_HEIGHT });
@@ -370,24 +492,27 @@ function cancelAnimationAndSnap(targetState) {
       win.setIgnoreMouseEvents(false);
       win.focus();
     }
+    startTimer();
     return;
   }
 }
 
 function setupDisplayListeners() {
   const onDisplayChange = () => {
-    if (currentMode === 'following' && windowManager?.win && !windowManager.win.isDestroyed()) {
+    if (currentState.mode === 'following' && windowManager?.win && !windowManager.win.isDestroyed()) {
       const cursor = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(cursor);
+      const height = currentState.expanded ? PANEL_HEIGHT : COLLAPSED_HEIGHT;
       const pos = computePosition({
         cursor,
-        size: { width: PILL_WIDTH, height: PILL_HEIGHT },
+        size: { width: PILL_WIDTH, height },
         workArea: display.workArea,
         offset: CURSOR_OFFSET
       });
       lastBounds.x = pos.x;
       lastBounds.y = pos.y;
-      windowManager.win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height: PILL_HEIGHT });
+      lastBounds.height = height;
+      windowManager.win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height });
     }
   };
 
@@ -398,8 +523,15 @@ function setupDisplayListeners() {
 
 module.exports = {
   setWindowManager,
+  getState,
   getMode,
+  isExpanded,
   setMode,
+  setExpanded,
+  recordTyping,
+  recordEngage,
+  engage,
+  disengageToFollowing,
   startAppearAnimation,
   startDisappearAnimation,
   startExpandAnimation,

@@ -4,6 +4,19 @@
  * Note: chat-window and main host both the conversation AND input-container, so we target the conversation children.
  */
 
+html,
+body {
+  border-radius: 52px !important; /* 35 window px at 0.67 zoom */
+  overflow: hidden !important;
+}
+
+/* Strictly hide all scrollbars in collapsed mode */
+::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 infinite-scroller,
 .chat-history,
 chat-history,
