@@ -38,6 +38,7 @@ function createOverlayWindow() {
 
   win.setMenu(null);
   win.setAlwaysOnTop(true, 'screen-saver');
+  win.setContentProtection(true);
   win.setIgnoreMouseEvents(false);
 
   if (win.contentView && typeof win.contentView.setBackgroundColor === 'function') {
