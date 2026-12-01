@@ -1,0 +1,131 @@
+{
+  "environment": {
+    "electron": "45.5.0",
+    "displayFrequency": 90,
+    "scaleFactor": 1.5
+  },
+  "frameStats": {
+    "schedulerWhileActive": {
+      "count": 70,
+      "p50": 11.04,
+      "p95": 12.81,
+      "p99": 13.99,
+      "min": 8.58,
+      "max": 13.99,
+      "above1_5Frames_Display": 0,
+      "above1_5Frames_60Hz": 0
+    },
+    "appear": {
+      "count": 18,
+      "p50": 11.01,
+      "p95": 23.03,
+      "p99": 23.03,
+      "min": 8.96,
+      "max": 23.03,
+      "above1_5Frames_Display": 1,
+      "above1_5Frames_60Hz": 0
+    },
+    "extend": {
+      "count": 104,
+      "p50": 11.11,
+      "p95": 13.02,
+      "p99": 13.6,
+      "min": 8.18,
+      "max": 15.68,
+      "above1_5Frames_Display": 0,
+      "above1_5Frames_60Hz": 0
+    },
+    "close": {
+      "count": 38,
+      "p50": 11.02,
+      "p95": 13.29,
+      "p99": 22.98,
+      "min": 8.88,
+      "max": 22.98,
+      "above1_5Frames_Display": 1,
+      "above1_5Frames_60Hz": 0
+    }
+  },
+  "boundsComparison": [
+    {
+      "phase": "appear",
+      "tNorm": 0.25,
+      "measuredW": 298,
+      "expectedW": 296,
+      "diffPx": 2
+    },
+    {
+      "phase": "appear",
+      "tNorm": 0.5,
+      "measuredW": 403,
+      "expectedW": 402,
+      "diffPx": 1
+    },
+    {
+      "phase": "appear",
+      "tNorm": 0.75,
+      "measuredW": 437,
+      "expectedW": 436,
+      "diffPx": 1
+    },
+    {
+      "phase": "appear",
+      "tNorm": 1,
+      "measuredW": 440,
+      "expectedW": 440,
+      "diffPx": 0
+    },
+    {
+      "phase": "close_retract",
+      "tNorm": 0.25,
+      "measuredH": 674,
+      "expectedH": 672,
+      "diffPx": 2
+    },
+    {
+      "phase": "close_retract",
+      "tNorm": 0.5,
+      "measuredH": 385,
+      "expectedH": 375,
+      "diffPx": 10
+    },
+    {
+      "phase": "close_retract",
+      "tNorm": 0.75,
+      "measuredH": 118,
+      "expectedH": 115,
+      "diffPx": 3
+    },
+    {
+      "phase": "close_retract",
+      "tNorm": 1,
+      "measuredH": 70,
+      "expectedH": 70,
+      "diffPx": 0
+    }
+  ],
+  "cpu": {
+    "visibleIdleFollowing": {
+      "total": 1.06,
+      "browser": 1.06,
+      "gpu": 0,
+      "tab": 0
+    },
+    "extendingStreaming": {
+      "total": 5.36,
+      "browser": 1.87,
+      "gpu": 2.29,
+      "tab": 1.2
+    },
+    "hidden": {
+      "total": 0.2,
+      "browser": 0.19,
+      "gpu": 0,
+      "tab": 0.01
+    }
+  },
+  "hiddenChecks": {
+    "hiddenTimerRunning": false,
+    "hiddenPollActive": false
+  }
+}

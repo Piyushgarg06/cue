@@ -33,14 +33,60 @@ const {
   CTRL_HOLD_THRESHOLD_MS
 } = require('./constants');
 
-const POLL_INTERVAL_MS = 12; // 83 fps for smooth frame budget (16.7ms or better)
+const POLL_INTERVAL_MS = 12; // Nominal fallback when displayFrequency unavailable
+const CTRL_CHECK_INTERVAL_MS = 24; // Reduced FFI check rate while keeping exact 250ms hold threshold
+
+// Request 1ms Windows multimedia timer resolution only while active (released on hide/quit)
+let winmmTimeBeginPeriod = null;
+let winmmTimeEndPeriod = null;
+let highResTimerActive = false;
+try {
+  if (process.platform === 'win32') {
+    const koffi = require('koffi');
+    const winmm = koffi.load('winmm.dll');
+    winmmTimeBeginPeriod = winmm.func('uint32 __stdcall timeBeginPeriod(uint32 uPeriod)');
+    winmmTimeEndPeriod = winmm.func('uint32 __stdcall timeEndPeriod(uint32 uPeriod)');
+  }
+} catch {
+  winmmTimeBeginPeriod = null;
+  winmmTimeEndPeriod = null;
+}
+
+function beginHighResTimer() {
+  if (!highResTimerActive && winmmTimeBeginPeriod) {
+    try {
+      winmmTimeBeginPeriod(1);
+      highResTimerActive = true;
+    } catch {
+      highResTimerActive = false;
+    }
+  }
+}
+
+function endHighResTimer() {
+  if (highResTimerActive && winmmTimeEndPeriod) {
+    try {
+      winmmTimeEndPeriod(1);
+    } catch {
+      // Ignored
+    }
+    highResTimerActive = false;
+  }
+}
 
 let timer = null;
+let timerRunning = false;
+let nextFrameDeadlineMs = 0;
+let cachedFrameIntervalMs = 1000 / 60;
+let lastCtrlCheckTimeMs = 0;
+let cachedCtrlDown = false;
 let windowManager = null;
 let currentState = makeState('hidden', false);
 
 let activeAnimation = null;
 let lastBounds = { x: 0, y: 0, width: PILL_WIDTH, height: COLLAPSED_HEIGHT };
+const boundsScratch = { x: 0, y: 0, width: PILL_WIDTH, height: COLLAPSED_HEIGHT };
+const sizeScratch = { width: PILL_WIDTH, height: COLLAPSED_HEIGHT };
 
 let ctrlHoldTime = 0;
 let engageTime = 0;
@@ -388,11 +434,14 @@ function startFitExtension(onComplete) {
   currentState = makeState('engaged', true);
   recordEngage();
 
+  const nowPerf = performance.now();
   activeAnimation = {
     type: 'fit_extend',
     startX: currentBounds.x,
     startY: currentBounds.y,
     currentH: currentBounds.height,
+    currentFloatH: currentBounds.height,
+    lastTickTime: nowPerf,
     targetH: fitTargetHeight,
     limit,
     onComplete
@@ -411,11 +460,14 @@ function startAppearAnimation(onComplete) {
 
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
+  updateCachedRefreshRate(display);
 
   let targetH = currentState.expanded ? Math.max(COLLAPSED_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
+  sizeScratch.width = PILL_WIDTH;
+  sizeScratch.height = targetH;
   const initialPos = computePosition({
     cursor,
-    size: { width: PILL_WIDTH, height: targetH },
+    size: sizeScratch,
     workArea: display.workArea,
     offset: CURSOR_OFFSET
   });
@@ -437,7 +489,7 @@ function startAppearAnimation(onComplete) {
 
   activeAnimation = {
     type: 'appear',
-    startTime: Date.now(),
+    startTime: performance.now(),
     duration: GROW_DURATION_MS,
     startW: COLLAPSED_HEIGHT,
     targetW: PILL_WIDTH,
@@ -473,12 +525,13 @@ function startCloseAnimation(onComplete) {
   currentState = transition(currentState, 'ALT_C'); // enters 'closing', preserves expanded
 
   const currentBounds = win.getBounds();
+  const nowPerf = performance.now();
 
   if (currentBounds.height > COLLAPSED_HEIGHT) {
     // Expanded: Phase 1 (retract upward to bar height)
     activeAnimation = {
       type: 'close_retract',
-      startTime: Date.now(),
+      startTime: nowPerf,
       duration: RETRACT_DURATION_MS,
       startX: currentBounds.x,
       startY: currentBounds.y,
@@ -490,7 +543,7 @@ function startCloseAnimation(onComplete) {
     // Collapsed: Skip phase 1, go straight to Phase 2 (shrink and glide into cursor)
     activeAnimation = {
       type: 'close_glide',
-      startTime: Date.now(),
+      startTime: nowPerf,
       duration: GLIDE_DURATION_MS,
       startX: currentBounds.x,
       startY: currentBounds.y,
@@ -511,15 +564,20 @@ function reverseCloseAnimation() {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
+  const nowPerf = performance.now();
+
   if (activeAnimation?.type === 'close_glide') {
     // In Phase 2: reverse back toward open cursor capsule
     const currentBounds = win.getBounds();
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
+    updateCachedRefreshRate(display);
     let targetH = currentState.expanded ? Math.max(COLLAPSED_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
+    sizeScratch.width = PILL_WIDTH;
+    sizeScratch.height = targetH;
     const fullPos = computePosition({
       cursor,
-      size: { width: PILL_WIDTH, height: targetH },
+      size: sizeScratch,
       workArea: display.workArea,
       offset: CURSOR_OFFSET
     });
@@ -535,7 +593,7 @@ function reverseCloseAnimation() {
 
     activeAnimation = {
       type: 'appear',
-      startTime: Date.now(),
+      startTime: nowPerf,
       duration: Math.round(GROW_DURATION_MS * (currentBounds.width / PILL_WIDTH)),
       startW: currentBounds.width,
       targetW: PILL_WIDTH,
@@ -564,6 +622,8 @@ function reverseCloseAnimation() {
       startX: currentBounds.x,
       startY: currentBounds.y,
       currentH: currentBounds.height,
+      currentFloatH: currentBounds.height,
+      lastTickTime: nowPerf,
       targetH,
       limit,
       onComplete: null
@@ -590,7 +650,7 @@ function startCollapseAnimation(onComplete) {
 
   activeAnimation = {
     type: 'close_retract',
-    startTime: Date.now(),
+    startTime: performance.now(),
     duration: RETRACT_DURATION_MS,
     startX: currentBounds.x,
     startY: currentBounds.y,
@@ -606,7 +666,42 @@ function startCollapseAnimation(onComplete) {
   startTimer();
 }
 
-function tick() {
+function updateCachedRefreshRate(display) {
+  const freq = display && Number.isFinite(display.displayFrequency) ? display.displayFrequency : 60;
+  const clamped = Math.max(30, Math.min(240, freq));
+  cachedFrameIntervalMs = 1000 / clamped;
+}
+
+function applyBoundsIfChanged(win, x, y, w, h, explicitCollapsed, forceViewUpdate) {
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const rw = Math.round(w);
+  const rh = Math.round(h);
+
+  if (
+    forceViewUpdate ||
+    rx !== lastBounds.x ||
+    ry !== lastBounds.y ||
+    rw !== lastBounds.width ||
+    rh !== lastBounds.height
+  ) {
+    const sizeChanged = rw !== lastBounds.width || rh !== lastBounds.height;
+    boundsScratch.x = rx;
+    boundsScratch.y = ry;
+    boundsScratch.width = rw;
+    boundsScratch.height = rh;
+    lastBounds.x = rx;
+    lastBounds.y = ry;
+    lastBounds.width = rw;
+    lastBounds.height = rh;
+    win.setBounds(boundsScratch);
+    if (sizeChanged || forceViewUpdate) {
+      windowManager.updateViewBounds(rw, rh, explicitCollapsed);
+    }
+  }
+}
+
+function tick(nowPerfArg) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) {
     stopTimer();
@@ -614,14 +709,15 @@ function tick() {
     return;
   }
 
-  const now = Date.now();
+  const nowPerf = typeof nowPerfArg === 'number' ? nowPerfArg : performance.now();
+  const nowEpoch = Date.now();
 
-  // 1. Process active animations (single timing source)
+  // 1. Process active animations (single monotonic high-res clock)
   if (activeAnimation) {
     const { type, startTime, duration, onComplete } = activeAnimation;
 
     if (type === 'appear') {
-      const elapsed = now - startTime;
+      const elapsed = nowPerf - startTime;
       const t = Math.min(1, elapsed / duration);
       const progress = easeOutCubic(t);
       const w = Math.round(activeAnimation.startW + (activeAnimation.targetW - activeAnimation.startW) * progress);
@@ -629,24 +725,23 @@ function tick() {
 
       const cursor = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(cursor);
+      updateCachedRefreshRate(display);
+      sizeScratch.width = PILL_WIDTH;
+      sizeScratch.height = h;
       const fullPos = computePosition({
         cursor,
-        size: { width: PILL_WIDTH, height: h },
+        size: sizeScratch,
         workArea: display.workArea,
         offset: CURSOR_OFFSET
       });
 
       const x = fullPos.x > cursor.x ? fullPos.x : (fullPos.x + PILL_WIDTH - w);
 
-      win.setBounds({ x, y: fullPos.y, width: w, height: h });
-      windowManager.updateViewBounds(w, h, !currentState.expanded);
-      lastBounds = { x, y: fullPos.y, width: w, height: h };
+      applyBoundsIfChanged(win, x, fullPos.y, w, h, !currentState.expanded, false);
 
       if (t >= 1) {
         activeAnimation = null;
-        win.setBounds({ x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: h });
-        windowManager.updateViewBounds(PILL_WIDTH, h, !currentState.expanded);
-        lastBounds = { x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: h };
+        applyBoundsIfChanged(win, fullPos.x, fullPos.y, PILL_WIDTH, h, !currentState.expanded, true);
         currentState = makeState('following', currentState.expanded);
         win.setIgnoreMouseEvents(true);
         if (currentState.expanded) {
@@ -659,62 +754,55 @@ function tick() {
 
     if (type === 'fit_extend') {
       const { startX, startY, limit } = activeAnimation;
-      let currentH = activeAnimation.currentH;
       const targetH = Math.min(limit, activeAnimation.targetH);
+      const dtMs = Math.max(0, nowPerf - activeAnimation.lastTickTime);
+      activeAnimation.lastTickTime = nowPerf;
 
-      if (currentH < targetH) {
-        // Exponential approach toward target height (about 120ms response time constant)
-        const alpha = Math.min(1, Math.max(0.08, 1 - Math.exp(-POLL_INTERVAL_MS / 120)));
-        const diff = targetH - currentH;
-        const step = Math.max(1, Math.round(diff * alpha));
-        currentH = Math.min(targetH, currentH + step);
+      if (activeAnimation.currentH < targetH) {
+        // Time-based continuous exponential approach (~120 ms time constant)
+        const alpha = 1 - Math.exp(-dtMs / 120);
+        const diff = targetH - activeAnimation.currentFloatH;
+        activeAnimation.currentFloatH += diff * alpha;
+        if (Math.abs(targetH - activeAnimation.currentFloatH) <= 0.5) {
+          activeAnimation.currentFloatH = targetH;
+        }
+        const currentH = Math.min(targetH, Math.max(activeAnimation.currentH + (diff > 0 ? 1 : 0), Math.round(activeAnimation.currentFloatH)));
         activeAnimation.currentH = currentH;
 
-        win.setBounds({ x: startX, y: startY, width: PILL_WIDTH, height: currentH });
-        windowManager.updateViewBounds(PILL_WIDTH, currentH, false);
-        lastBounds = { x: startX, y: startY, width: PILL_WIDTH, height: currentH };
+        applyBoundsIfChanged(win, startX, startY, PILL_WIDTH, currentH, false, false);
       } else {
-        // Target reached for current measurement
-        if (currentH >= targetH) {
-          if (activeAnimation.onComplete) {
-            const cb = activeAnimation.onComplete;
-            activeAnimation.onComplete = null;
-            cb();
-          }
+        if (activeAnimation.onComplete) {
+          const cb = activeAnimation.onComplete;
+          activeAnimation.onComplete = null;
+          cb();
         }
       }
-      // Note: do not null activeAnimation or stop timer while streaming, so subsequent target growth continues
+      // Do not null activeAnimation while streaming so subsequent target growth continues
     }
 
     if (type === 'close_retract') {
-      const elapsed = now - startTime;
+      const elapsed = nowPerf - startTime;
       const t = Math.min(1, elapsed / duration);
       const progress = easeInOutCubic(t);
       const { startX, startY, startH, targetH, isAltN } = activeAnimation;
       const h = Math.round(startH - (startH - targetH) * progress);
 
-      win.setBounds({ x: startX, y: startY, width: PILL_WIDTH, height: h });
-      windowManager.updateViewBounds(PILL_WIDTH, h);
-      lastBounds = { x: startX, y: startY, width: PILL_WIDTH, height: h };
+      applyBoundsIfChanged(win, startX, startY, PILL_WIDTH, h, undefined, false);
 
       if (t >= 1) {
-        win.setBounds({ x: startX, y: startY, width: PILL_WIDTH, height: targetH });
-        windowManager.updateViewBounds(PILL_WIDTH, targetH);
-        windowManager?.setCollapsedCssState(true);
+        applyBoundsIfChanged(win, startX, startY, PILL_WIDTH, targetH, true, true);
 
         if (isAltN) {
-          // Alt+N completes at the end of retract phase
           activeAnimation = null;
           currentState = makeState('engaged', false);
           if (onComplete) onComplete();
           return;
         }
 
-        // Hide transition: proceed to Phase 2 (shrink and glide into cursor center)
         const b = win.getBounds();
         activeAnimation = {
           type: 'close_glide',
-          startTime: now,
+          startTime: nowPerf,
           duration: GLIDE_DURATION_MS,
           startX: b.x,
           startY: b.y,
@@ -728,12 +816,11 @@ function tick() {
     }
 
     if (type === 'close_glide') {
-      const elapsed = now - startTime;
+      const elapsed = nowPerf - startTime;
       const t = Math.min(1, elapsed / duration);
       const progress = easeInCubic(t);
       const { startX, startY, startW, targetW, startH } = activeAnimation;
 
-      // Sample cursor point on every frame so it stays accurate if mouse moves
       const cursor = screen.getCursorScreenPoint();
       const targetCenterX = Math.round(cursor.x - (COLLAPSED_HEIGHT / 2));
       const targetCenterY = Math.round(cursor.y - (COLLAPSED_HEIGHT / 2));
@@ -742,13 +829,11 @@ function tick() {
       const x = Math.round(startX + (targetCenterX - startX) * progress);
       const y = Math.round(startY + (targetCenterY - startY) * progress);
 
-      win.setBounds({ x, y, width: w, height: startH });
-      windowManager.updateViewBounds(w, startH);
+      applyBoundsIfChanged(win, x, y, w, startH, true, false);
       activeAnimation.currentW = w;
 
       if (t >= 1) {
-        // Final capsule centered on cursor
-        win.setBounds({ x: targetCenterX, y: targetCenterY, width: COLLAPSED_HEIGHT, height: startH });
+        applyBoundsIfChanged(win, targetCenterX, targetCenterY, COLLAPSED_HEIGHT, startH, true, false);
         activeAnimation = null;
         win.hide();
         stopTimer();
@@ -760,39 +845,39 @@ function tick() {
     }
   }
 
-  // 2. Following mode: cursor tracking and hold-Ctrl engagement (>= 250 ms)
+  // 2. Following mode: cursor tracking and reduced-rate Ctrl polling (exact 250ms hold)
   if (currentState.mode === 'following') {
-    if (isCtrlDown()) {
-      ctrlHoldTime += POLL_INTERVAL_MS;
-      if (ctrlHoldTime >= CTRL_HOLD_THRESHOLD_MS) {
-        engage();
-        return;
+    const ctrlDt = nowPerf - lastCtrlCheckTimeMs;
+    if (ctrlDt >= CTRL_CHECK_INTERVAL_MS || lastCtrlCheckTimeMs === 0) {
+      const elapsedCtrl = lastCtrlCheckTimeMs === 0 ? CTRL_CHECK_INTERVAL_MS : ctrlDt;
+      lastCtrlCheckTimeMs = nowPerf;
+      cachedCtrlDown = isCtrlDown();
+      if (cachedCtrlDown) {
+        ctrlHoldTime += elapsedCtrl;
+        if (ctrlHoldTime >= CTRL_HOLD_THRESHOLD_MS) {
+          engage();
+          return;
+        }
+      } else {
+        ctrlHoldTime = 0;
       }
-    } else {
-      ctrlHoldTime = 0;
     }
 
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
+    updateCachedRefreshRate(display);
     const height = currentState.expanded ? fitTargetHeight : COLLAPSED_HEIGHT;
 
+    sizeScratch.width = PILL_WIDTH;
+    sizeScratch.height = height;
     const pos = computePosition({
       cursor,
-      size: { width: PILL_WIDTH, height },
+      size: sizeScratch,
       workArea: display.workArea,
       offset: CURSOR_OFFSET
     });
 
-    if (pos.x !== lastBounds.x || pos.y !== lastBounds.y || lastBounds.height !== height) {
-      const heightChanged = lastBounds.height !== height;
-      lastBounds.x = pos.x;
-      lastBounds.y = pos.y;
-      lastBounds.height = height;
-      win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height });
-      if (heightChanged) {
-        windowManager.updateViewBounds(PILL_WIDTH, height, !currentState.expanded);
-      }
-    }
+    applyBoundsIfChanged(win, pos.x, pos.y, PILL_WIDTH, height, !currentState.expanded, false);
     return;
   }
 
@@ -818,7 +903,7 @@ function tick() {
       cursor,
       windowBounds: currentBounds,
       anchorCursor,
-      now,
+      now: nowEpoch,
       engageTime,
       lastTypingTime
     });
@@ -829,20 +914,49 @@ function tick() {
   }
 }
 
+function scheduleNextFrame() {
+  if (!timerRunning) return;
+  const nowPerf = performance.now();
+  nextFrameDeadlineMs += cachedFrameIntervalMs;
+  if (nextFrameDeadlineMs <= nowPerf) {
+    const behind = nowPerf - nextFrameDeadlineMs;
+    nextFrameDeadlineMs += (Math.floor(behind / cachedFrameIntervalMs) + 1) * cachedFrameIntervalMs;
+  }
+  const delayMs = Math.max(0, Math.round(nextFrameDeadlineMs - nowPerf));
+  timer = setTimeout(() => {
+    timer = null;
+    if (!timerRunning) return;
+    tick(performance.now());
+    scheduleNextFrame();
+  }, delayMs);
+}
+
 function startTimer() {
-  if (timer) return;
-  timer = setInterval(tick, POLL_INTERVAL_MS);
+  if (timerRunning) return;
+  timerRunning = true;
+  beginHighResTimer();
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    updateCachedRefreshRate(screen.getDisplayNearestPoint(cursor));
+  } catch {
+    cachedFrameIntervalMs = 1000 / 60;
+  }
+  lastCtrlCheckTimeMs = 0;
+  nextFrameDeadlineMs = performance.now();
+  scheduleNextFrame();
 }
 
 function stopTimer() {
+  timerRunning = false;
   if (timer) {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = null;
   }
+  endHighResTimer();
 }
 
 function isTimerRunning() {
-  return timer !== null;
+  return timerRunning;
 }
 
 function cancelAnimations() {
@@ -889,20 +1003,20 @@ function cancelAnimationAndSnap(targetState) {
 
 function setupDisplayListeners() {
   const onDisplayChange = () => {
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    updateCachedRefreshRate(display);
     if (currentState.mode === 'following' && windowManager?.win && !windowManager.win.isDestroyed()) {
-      const cursor = screen.getCursorScreenPoint();
-      const display = screen.getDisplayNearestPoint(cursor);
       const height = currentState.expanded ? fitTargetHeight : COLLAPSED_HEIGHT;
+      sizeScratch.width = PILL_WIDTH;
+      sizeScratch.height = height;
       const pos = computePosition({
         cursor,
-        size: { width: PILL_WIDTH, height },
+        size: sizeScratch,
         workArea: display.workArea,
         offset: CURSOR_OFFSET
       });
-      lastBounds.x = pos.x;
-      lastBounds.y = pos.y;
-      lastBounds.height = height;
-      windowManager.win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height });
+      applyBoundsIfChanged(windowManager.win, pos.x, pos.y, PILL_WIDTH, height, !currentState.expanded, false);
     }
   };
 

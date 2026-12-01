@@ -43,6 +43,8 @@ if (!gotSingleInstanceLock) {
     startFitExtension,
     startCollapseAnimation,
     resumeHeightPoller,
+    stopTimer,
+    stopHeightPoller,
     cancelAnimations,
     cancelAnimationAndSnap,
     setupDisplayListeners
@@ -262,6 +264,8 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
+    stopTimer();
+    stopHeightPoller();
     unregisterAltN();
     globalShortcut.unregisterAll();
   });
