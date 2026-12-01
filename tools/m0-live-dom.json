@@ -1,0 +1,152 @@
+{
+  "url": "https://gemini.google.com/app",
+  "hasInput": true,
+  "parent": {
+    "tag": "DIV",
+    "cls": "overflow-container mobile remove-top-margin top-actions-unpinned",
+    "rect": {
+      "top": 0,
+      "left": 0,
+      "w": 0,
+      "h": 0
+    },
+    "scrollH": 0,
+    "clientH": 0,
+    "position": "static",
+    "overflowY": "hidden",
+    "topCss": "auto",
+    "heightCss": "auto"
+  },
+  "scroller": {
+    "tag": "INFINITE-SCROLLER",
+    "cls": "lr26-theme disable-scroll disable-browser-scroll-anchoring ng-star-inserted",
+    "rect": {
+      "top": 0,
+      "left": 0,
+      "w": 0,
+      "h": 0
+    },
+    "scrollH": 0,
+    "clientH": 0,
+    "position": "absolute",
+    "overflowY": "auto",
+    "topCss": "104px",
+    "heightCss": "calc(100% - 104px)"
+  },
+  "scrollerChildren": [
+    {
+      "tag": "DIV",
+      "cls": "top-gradient-container ng-star-inserted",
+      "rect": {
+        "top": 0,
+        "left": 0,
+        "w": 0,
+        "h": 0
+      },
+      "scrollH": 0,
+      "clientH": 0,
+      "position": "sticky",
+      "overflowY": "visible",
+      "topCss": "0px",
+      "heightCss": "0px"
+    },
+    {
+      "tag": "DIV",
+      "cls": "top-action-list ng-star-inserted",
+      "rect": {
+        "top": 0,
+        "left": 0,
+        "w": 0,
+        "h": 0
+      },
+      "scrollH": 0,
+      "clientH": 0,
+      "position": "relative",
+      "overflowY": "auto",
+      "topCss": "auto",
+      "heightCss": "auto"
+    },
+    {
+      "tag": "MAT-NAV-LIST",
+      "cls": "mat-mdc-nav-list mat-mdc-list-base mdc-list gds-sidenav-list top-action-list-scrollable removed ng-s",
+      "rect": {
+        "top": 0,
+        "left": 0,
+        "w": 0,
+        "h": 0
+      },
+      "scrollH": 0,
+      "clientH": 0,
+      "position": "static",
+      "overflowY": "auto",
+      "topCss": "auto",
+      "heightCss": "auto"
+    },
+    {
+      "tag": "DIV",
+      "cls": "loading-content-spinner-container ng-star-inserted",
+      "rect": {
+        "top": 0,
+        "left": 0,
+        "w": 0,
+        "h": 0
+      },
+      "scrollH": 0,
+      "clientH": 0,
+      "position": "absolute",
+      "overflowY": "auto",
+      "topCss": "100px",
+      "heightCss": "auto"
+    },
+    {
+      "tag": "DIV",
+      "cls": "chat-history collapsed mobile ng-star-inserted",
+      "rect": {
+        "top": 0,
+        "left": 0,
+        "w": 0,
+        "h": 0
+      },
+      "scrollH": 0,
+      "clientH": 0,
+      "position": "absolute",
+      "overflowY": "auto",
+      "topCss": "104px",
+      "heightCss": "calc(100% - 104px)"
+    },
+    {
+      "tag": "GEM-POPOVER-MENU",
+      "cls": "ng-star-inserted",
+      "rect": {
+        "top": 0,
+        "left": 0,
+        "w": 0,
+        "h": 0
+      },
+      "scrollH": 0,
+      "clientH": 0,
+      "position": "static",
+      "overflowY": "auto",
+      "topCss": "auto",
+      "heightCss": "auto"
+    },
+    {
+      "tag": "DIV",
+      "cls": "bottom-gradient-container ng-star-inserted",
+      "rect": {
+        "top": 0,
+        "left": 0,
+        "w": 0,
+        "h": 0
+      },
+      "scrollH": 0,
+      "clientH": 0,
+      "position": "sticky",
+      "overflowY": "visible",
+      "topCss": "auto",
+      "heightCss": "0px"
+    }
+  ],
+  "conv": null,
+  "modelText": "Gemini\nAuto"
+}

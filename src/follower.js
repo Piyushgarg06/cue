@@ -1,5 +1,5 @@
 const { screen } = require('electron');
-const { computePosition, computeHeightLimit, getPreExtensionPosition } = require('./position');
+const { computePosition, computeHeightLimit, getPreExtensionPosition, computeFitHeight } = require('./position');
 const { isCtrlDown } = require('./ctrl-detector');
 const { shouldDisengage } = require('./cursor-exit');
 const { transition, makeState } = require('./state');
@@ -16,8 +16,11 @@ const {
   QUERY_PEEK,
   BOTTOM_PADDING,
   LIMIT_MARGIN,
-  HEIGHT_POLL_INTERVAL_MS,
-  HEIGHT_IDLE_TIMEOUT_MS,
+  ZOOM_FACTOR,
+  HEIGHT_POLL_FAST_MS,
+  HEIGHT_POLL_SLOW_MS,
+  HEIGHT_POLL_FAST_WINDOW_MS,
+  HEIGHT_POLL_TIMEOUT_MS,
   CURSOR_OFFSET,
   GROW_DURATION_MS,
   SHRINK_DURATION_MS,
@@ -44,11 +47,14 @@ let engageTime = 0;
 let lastTypingTime = 0;
 let anchorCursor = null;
 
-// Fit-to-result dynamic height tracking
+// Fit-to-result dynamic height tracking (single sequential adaptive poller)
 let fitTargetHeight = COLLAPSED_HEIGHT;
-let heightPollInterval = null;
-let lastMeasuredScrollHeight = -1;
+let heightPollTimer = null;
+let heightPollerActive = false;
+let isHeightPollInFlight = false;
+let heightPollToken = 0;
 let lastHeightChangeTime = 0;
+let heightPollTimestamps = [];
 
 function setWindowManager(wm) {
   windowManager = wm;
@@ -116,10 +122,16 @@ function engage() {
       windowManager.providerView.webContents.focus();
     }
   }
+  if (currentState.expanded) {
+    resumeHeightPoller();
+  }
 }
 
 function disengageToFollowing() {
   if (currentState.mode === 'closing') return;
+  if (activeAnimation && activeAnimation.type === 'fit_extend') {
+    activeAnimation = null;
+  }
   currentState = transition(currentState, 'CURSOR_EXIT');
   ctrlHoldTime = 0;
 
@@ -128,7 +140,7 @@ function disengageToFollowing() {
     win.setIgnoreMouseEvents(true);
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
-    const height = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
+    const height = currentState.expanded ? fitTargetHeight : COLLAPSED_HEIGHT;
     const pos = computePosition({
       cursor,
       size: { width: PILL_WIDTH, height },
@@ -137,6 +149,7 @@ function disengageToFollowing() {
     });
     lastBounds = { x: pos.x, y: pos.y, width: PILL_WIDTH, height };
     win.setBounds(lastBounds);
+    windowManager.updateViewBounds(PILL_WIDTH, height, !currentState.expanded);
   }
 }
 
@@ -156,89 +169,183 @@ function easeInOutCubic(t) {
 }
 
 /**
- * Numeric height check: returns scrollHeight of results scroller.
- * Returns only a single number, no text or DOM properties.
+ * Numeric height check: returns inner conversation content height in CSS px.
+ * Returns only a single number, no text, URLs, or DOM attributes.
+ * Includes a timeout guard so hung renderer calls never block future polls.
  */
 async function getResultsScrollHeight(webContents) {
   if (!webContents || webContents.isDestroyed()) return null;
+  let timeoutId = null;
   try {
-    const result = await webContents.executeJavaScript(`
+    const queryPromise = webContents.executeJavaScript(`
       (() => {
-        const scroller = document.querySelector('infinite-scroller, .chat-history, .conversation-container');
+        const scroller = document.querySelector('chat-window infinite-scroller.chat-history, main infinite-scroller.chat-history, chat-window .chat-history');
         if (!scroller) return 0;
-        return typeof scroller.scrollHeight === 'number' ? scroller.scrollHeight : 0;
+        const convs = scroller.querySelectorAll('.conversation-container, [class*="conversation-container"], user-query, model-response');
+        if (!convs.length) return 0;
+        const scrollerTop = scroller.getBoundingClientRect().top - scroller.scrollTop;
+        let maxBottom = 0;
+        for (let i = 0; i < convs.length; i++) {
+          const b = convs[i].getBoundingClientRect().bottom - scrollerTop;
+          if (b > maxBottom) maxBottom = b;
+        }
+        return maxBottom > 0 ? Math.ceil(maxBottom) : 0;
       })()
     `, true);
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('HEIGHT_POLL_TIMEOUT')), HEIGHT_POLL_TIMEOUT_MS);
+    });
+    const result = await Promise.race([queryPromise, timeoutPromise]);
+    clearTimeout(timeoutId);
     return typeof result === 'number' && Number.isFinite(result) ? result : null;
   } catch {
+    if (timeoutId) clearTimeout(timeoutId);
     return null;
   }
 }
 
-function startHeightPoller() {
-  stopHeightPoller();
-  lastHeightChangeTime = Date.now();
-  lastMeasuredScrollHeight = -1;
+function getCurrentHeightLimit() {
+  const win = windowManager?.win;
+  if (!win || win.isDestroyed()) return MAX_PANEL_HEIGHT;
+  const anchorY = (activeAnimation && activeAnimation.type === 'fit_extend') ? activeAnimation.startY : win.getBounds().y;
+  const anchorX = (activeAnimation && activeAnimation.type === 'fit_extend') ? activeAnimation.startX : win.getBounds().x;
+  const display = screen.getDisplayNearestPoint({ x: anchorX, y: anchorY });
+  return computeHeightLimit({
+    windowTop: anchorY,
+    workArea: display.workArea,
+    maxPanelHeight: MAX_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN
+  });
+}
 
-  heightPollInterval = setInterval(async () => {
-    const win = windowManager?.win;
-    const web = windowManager?.providerView?.webContents;
-    if (!win || win.isDestroyed() || !web || web.isDestroyed()) {
-      stopHeightPoller();
-      return;
-    }
+async function runSingleHeightPoll(token) {
+  if (!heightPollerActive || token !== heightPollToken || isHeightPollInFlight) return;
 
-    if (currentState.mode === 'hidden' || currentState.mode === 'closing' || !currentState.expanded) {
-      stopHeightPoller();
-      return;
-    }
+  const win = windowManager?.win;
+  const web = windowManager?.providerView?.webContents;
+  if (!win || win.isDestroyed() || !web || web.isDestroyed()) {
+    stopHeightPoller();
+    return;
+  }
 
-    const currentBounds = win.getBounds();
-    const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
-    const limit = computeHeightLimit({
-      windowTop: currentBounds.y,
-      workArea: display.workArea,
-      maxPanelHeight: MAX_PANEL_HEIGHT,
-      margin: LIMIT_MARGIN
-    });
+  if (currentState.mode === 'hidden' || currentState.mode === 'closing' || !currentState.expanded) {
+    stopHeightPoller();
+    return;
+  }
 
-    const scrollHeight = await getResultsScrollHeight(web);
+  const limit = getCurrentHeightLimit();
+  if (fitTargetHeight >= limit) {
+    fitTargetHeight = limit;
+    stopHeightPoller();
+    return;
+  }
 
-    if (scrollHeight === null) {
-      // Failed check fallback: fall back to previous fixed expanded height (560)
-      const fallbackTarget = Math.min(limit, Math.max(fitTargetHeight, DEFAULT_FALLBACK_HEIGHT));
+  isHeightPollInFlight = true;
+  heightPollTimestamps.push(Date.now());
+  if (heightPollTimestamps.length > 100) heightPollTimestamps.shift();
+
+  const contentCssHeight = await getResultsScrollHeight(web);
+  isHeightPollInFlight = false;
+
+  if (!heightPollerActive || token !== heightPollToken) return;
+  if (currentState.mode === 'hidden' || currentState.mode === 'closing' || !currentState.expanded) {
+    stopHeightPoller();
+    return;
+  }
+
+  const currentLimit = getCurrentHeightLimit();
+
+  if (contentCssHeight === null) {
+    // Fallback on failure/timeout so window is never left half-sized, while still retrying if below limit
+    const fallbackTarget = Math.min(currentLimit, Math.max(fitTargetHeight, DEFAULT_FALLBACK_HEIGHT));
+    if (fallbackTarget > fitTargetHeight) {
       fitTargetHeight = fallbackTarget;
-      if (activeAnimation && activeAnimation.type === 'fit_extend') {
-        activeAnimation.targetH = fitTargetHeight;
-      }
-      stopHeightPoller();
-      return;
-    }
-
-    // Convert CSS scrollHeight to window pixels at 0.67 zoom factor
-    const contentH = Math.round(scrollHeight * 0.67);
-    const candidateH = Math.min(limit, Math.max(fitTargetHeight, COLLAPSED_HEIGHT + contentH + BOTTOM_PADDING));
-
-    if (candidateH > fitTargetHeight) {
-      fitTargetHeight = candidateH;
       lastHeightChangeTime = Date.now();
       if (activeAnimation && activeAnimation.type === 'fit_extend') {
         activeAnimation.targetH = fitTargetHeight;
       }
-    } else {
-      // Check 5-second idle timeout
-      if (Date.now() - lastHeightChangeTime >= HEIGHT_IDLE_TIMEOUT_MS) {
-        stopHeightPoller();
+    }
+  } else {
+    const nextH = computeFitHeight({
+      contentCssHeight,
+      collapsedHeight: COLLAPSED_HEIGHT,
+      bottomPadding: BOTTOM_PADDING,
+      zoomFactor: ZOOM_FACTOR,
+      limit: currentLimit,
+      currentFitHeight: fitTargetHeight,
+      growOnly: true
+    });
+
+    if (nextH > fitTargetHeight) {
+      fitTargetHeight = nextH;
+      lastHeightChangeTime = Date.now();
+      if (activeAnimation && activeAnimation.type === 'fit_extend') {
+        activeAnimation.targetH = fitTargetHeight;
+        activeAnimation.limit = currentLimit;
       }
     }
-  }, HEIGHT_POLL_INTERVAL_MS);
+  }
+
+  if (fitTargetHeight >= currentLimit) {
+    stopHeightPoller();
+    return;
+  }
+
+  // Adaptive delay: fast (120 ms) for 2s after change/submit/restore/nav, slow (500 ms) otherwise
+  const sinceChange = Date.now() - lastHeightChangeTime;
+  const nextDelay = sinceChange < HEIGHT_POLL_FAST_WINDOW_MS ? HEIGHT_POLL_FAST_MS : HEIGHT_POLL_SLOW_MS;
+  scheduleNextHeightPoll(nextDelay, token);
+}
+
+function scheduleNextHeightPoll(delayMs, token) {
+  if (!heightPollerActive || token !== heightPollToken) return;
+  if (heightPollTimer) {
+    clearTimeout(heightPollTimer);
+    heightPollTimer = null;
+  }
+  heightPollTimer = setTimeout(() => {
+    heightPollTimer = null;
+    runSingleHeightPoll(token);
+  }, delayMs);
+}
+
+function startHeightPoller() {
+  stopHeightPoller();
+  heightPollerActive = true;
+  heightPollToken++;
+  lastHeightChangeTime = Date.now();
+  const token = heightPollToken;
+  // Immediate first check on next turn, then adaptive scheduling
+  scheduleNextHeightPoll(0, token);
+}
+
+function resumeHeightPoller() {
+  if (!currentState.expanded || currentState.mode === 'hidden' || currentState.mode === 'closing') return;
+  const limit = getCurrentHeightLimit();
+  if (fitTargetHeight >= limit) return;
+  lastHeightChangeTime = Date.now();
+  if (!heightPollerActive) {
+    startHeightPoller();
+  } else if (!isHeightPollInFlight) {
+    scheduleNextHeightPoll(0, heightPollToken);
+  }
 }
 
 function stopHeightPoller() {
-  if (heightPollInterval) {
-    clearInterval(heightPollInterval);
-    heightPollInterval = null;
+  heightPollerActive = false;
+  heightPollToken++;
+  if (heightPollTimer) {
+    clearTimeout(heightPollTimer);
+    heightPollTimer = null;
   }
+}
+
+function getHeightPollMetrics() {
+  return {
+    active: heightPollerActive,
+    inFlight: isHeightPollInFlight,
+    timestamps: [...heightPollTimestamps]
+  };
 }
 
 /**
@@ -249,11 +356,11 @@ function startFitExtension(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
-  // Reveal conversation CSS
-  windowManager?.setCollapsedCssState(false);
-
   const currentBounds = win.getBounds();
   const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
+
+  // Reveal conversation CSS explicitly before sizing
+  windowManager?.updateViewBounds(PILL_WIDTH, currentBounds.height, false);
 
   // Pre-extension position check: ensure at least MIN_PANEL_HEIGHT fits below top edge
   const prePos = getPreExtensionPosition({
@@ -302,19 +409,31 @@ function startAppearAnimation(onComplete) {
   const win = windowManager?.win;
   if (!win || win.isDestroyed()) return;
 
-  const targetH = currentState.expanded ? Math.min(MAX_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, fitTargetHeight)) : COLLAPSED_HEIGHT;
-  windowManager?.setCollapsedCssState(!currentState.expanded);
-
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
-  const fullPos = computePosition({
+
+  let targetH = currentState.expanded ? Math.max(COLLAPSED_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
+  const initialPos = computePosition({
     cursor,
     size: { width: PILL_WIDTH, height: targetH },
     workArea: display.workArea,
     offset: CURSOR_OFFSET
   });
 
-  const isFlippedLeft = fullPos.x < cursor.x;
+  if (currentState.expanded) {
+    const limit = computeHeightLimit({
+      windowTop: initialPos.y,
+      workArea: display.workArea,
+      maxPanelHeight: MAX_PANEL_HEIGHT,
+      margin: LIMIT_MARGIN
+    });
+    targetH = Math.min(limit, targetH);
+    fitTargetHeight = targetH;
+  }
+
+  windowManager?.updateViewBounds(COLLAPSED_HEIGHT, targetH, !currentState.expanded);
+
+  const isFlippedLeft = initialPos.x < cursor.x;
 
   activeAnimation = {
     type: 'appear',
@@ -324,7 +443,7 @@ function startAppearAnimation(onComplete) {
     targetW: PILL_WIDTH,
     targetH,
     isFlippedLeft,
-    fullPos,
+    fullPos: initialPos,
     onComplete
   };
 
@@ -397,13 +516,22 @@ function reverseCloseAnimation() {
     const currentBounds = win.getBounds();
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
-    const targetH = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
+    let targetH = currentState.expanded ? Math.max(COLLAPSED_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
     const fullPos = computePosition({
       cursor,
       size: { width: PILL_WIDTH, height: targetH },
       workArea: display.workArea,
       offset: CURSOR_OFFSET
     });
+    if (currentState.expanded) {
+      const limit = computeHeightLimit({
+        windowTop: fullPos.y,
+        workArea: display.workArea,
+        maxPanelHeight: MAX_PANEL_HEIGHT,
+        margin: LIMIT_MARGIN
+      });
+      targetH = Math.min(limit, targetH);
+    }
 
     activeAnimation = {
       type: 'appear',
@@ -423,16 +551,25 @@ function reverseCloseAnimation() {
   if (activeAnimation?.type === 'close_retract') {
     // In Phase 1: reverse back downward to fit height
     const currentBounds = win.getBounds();
+    const display = screen.getDisplayNearestPoint({ x: currentBounds.x, y: currentBounds.y });
+    const limit = computeHeightLimit({
+      windowTop: currentBounds.y,
+      workArea: display.workArea,
+      maxPanelHeight: MAX_PANEL_HEIGHT,
+      margin: LIMIT_MARGIN
+    });
+    const targetH = Math.min(limit, Math.max(COLLAPSED_HEIGHT, fitTargetHeight));
     activeAnimation = {
       type: 'fit_extend',
       startX: currentBounds.x,
       startY: currentBounds.y,
       currentH: currentBounds.height,
-      targetH: Math.max(MIN_PANEL_HEIGHT, fitTargetHeight),
-      limit: MAX_PANEL_HEIGHT,
+      targetH,
+      limit,
       onComplete: null
     };
     currentState = transition(currentState, 'ALT_C'); // returns to following
+    windowManager?.updateViewBounds(PILL_WIDTH, currentBounds.height, false);
     startHeightPoller();
     return;
   }
@@ -502,13 +639,13 @@ function tick() {
       const x = fullPos.x > cursor.x ? fullPos.x : (fullPos.x + PILL_WIDTH - w);
 
       win.setBounds({ x, y: fullPos.y, width: w, height: h });
-      windowManager.updateViewBounds(w, h);
+      windowManager.updateViewBounds(w, h, !currentState.expanded);
       lastBounds = { x, y: fullPos.y, width: w, height: h };
 
       if (t >= 1) {
         activeAnimation = null;
         win.setBounds({ x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: h });
-        windowManager.updateViewBounds(PILL_WIDTH, h);
+        windowManager.updateViewBounds(PILL_WIDTH, h, !currentState.expanded);
         lastBounds = { x: fullPos.x, y: fullPos.y, width: PILL_WIDTH, height: h };
         currentState = makeState('following', currentState.expanded);
         win.setIgnoreMouseEvents(true);
@@ -534,7 +671,7 @@ function tick() {
         activeAnimation.currentH = currentH;
 
         win.setBounds({ x: startX, y: startY, width: PILL_WIDTH, height: currentH });
-        windowManager.updateViewBounds(PILL_WIDTH, currentH);
+        windowManager.updateViewBounds(PILL_WIDTH, currentH, false);
         lastBounds = { x: startX, y: startY, width: PILL_WIDTH, height: currentH };
       } else {
         // Target reached for current measurement
@@ -637,7 +774,7 @@ function tick() {
 
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
-    const height = currentState.expanded ? Math.min(MAX_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, fitTargetHeight)) : COLLAPSED_HEIGHT;
+    const height = currentState.expanded ? fitTargetHeight : COLLAPSED_HEIGHT;
 
     const pos = computePosition({
       cursor,
@@ -647,10 +784,14 @@ function tick() {
     });
 
     if (pos.x !== lastBounds.x || pos.y !== lastBounds.y || lastBounds.height !== height) {
+      const heightChanged = lastBounds.height !== height;
       lastBounds.x = pos.x;
       lastBounds.y = pos.y;
       lastBounds.height = height;
       win.setBounds({ x: pos.x, y: pos.y, width: PILL_WIDTH, height });
+      if (heightChanged) {
+        windowManager.updateViewBounds(PILL_WIDTH, height, !currentState.expanded);
+      }
     }
     return;
   }
@@ -718,8 +859,8 @@ function cancelAnimationAndSnap(targetState) {
     stopHeightPoller();
     if (win && !win.isDestroyed()) {
       win.hide();
-      const height = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
-      windowManager.updateViewBounds(PILL_WIDTH, height);
+      const height = currentState.expanded ? fitTargetHeight : COLLAPSED_HEIGHT;
+      windowManager.updateViewBounds(PILL_WIDTH, height, !currentState.expanded);
     }
     return;
   }
@@ -735,9 +876,9 @@ function cancelAnimationAndSnap(targetState) {
     recordEngage();
     if (win && !win.isDestroyed()) {
       const b = win.getBounds();
-      const h = Math.max(MIN_PANEL_HEIGHT, fitTargetHeight);
+      const h = fitTargetHeight > COLLAPSED_HEIGHT ? fitTargetHeight : PANEL_HEIGHT;
       win.setBounds({ x: b.x, y: b.y, width: PANEL_WIDTH, height: h });
-      windowManager.updateViewBounds(PANEL_WIDTH, h);
+      windowManager.updateViewBounds(PANEL_WIDTH, h, false);
       win.setIgnoreMouseEvents(false);
       win.focus();
     }
@@ -751,7 +892,7 @@ function setupDisplayListeners() {
     if (currentState.mode === 'following' && windowManager?.win && !windowManager.win.isDestroyed()) {
       const cursor = screen.getCursorScreenPoint();
       const display = screen.getDisplayNearestPoint(cursor);
-      const height = currentState.expanded ? Math.max(MIN_PANEL_HEIGHT, fitTargetHeight) : COLLAPSED_HEIGHT;
+      const height = currentState.expanded ? fitTargetHeight : COLLAPSED_HEIGHT;
       const pos = computePosition({
         cursor,
         size: { width: PILL_WIDTH, height },
@@ -792,7 +933,9 @@ module.exports = {
   stopTimer,
   isTimerRunning,
   startHeightPoller,
+  resumeHeightPoller,
   stopHeightPoller,
+  getHeightPollMetrics,
   cancelAnimations,
   cancelAnimationAndSnap,
   setupDisplayListeners,

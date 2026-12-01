@@ -28,6 +28,7 @@ const {
   reverseCloseAnimation,
   startFitExtension,
   startCollapseAnimation,
+  resumeHeightPoller,
   cancelAnimations,
   cancelAnimationAndSnap,
   setupDisplayListeners
@@ -160,21 +161,26 @@ if (!gotSingleInstanceLock) {
       return;
     }
 
-    // 2. Enter without Shift while engaged and collapsed: submit detection
+    // 2. Enter without Shift while engaged: submit or follow-up submit detection
     if (input.key === 'Enter' && !input.shift) {
       const mode = getMode();
-      if (mode === 'engaged' && !isExpanded()) {
+      if (mode === 'engaged') {
         // Do NOT preventDefault! Let Gemini natively process the submit
         recordEngage();
-        startFitExtension(() => {
-          if (windowManager?.win && !windowManager.win.isDestroyed()) {
-            windowManager.win.setIgnoreMouseEvents(false);
-            windowManager.win.focus();
-            if (windowManager?.providerView?.webContents && !windowManager.providerView.webContents.isDestroyed()) {
-              windowManager.providerView.webContents.focus();
+        if (!isExpanded()) {
+          startFitExtension(() => {
+            if (windowManager?.win && !windowManager.win.isDestroyed()) {
+              windowManager.win.setIgnoreMouseEvents(false);
+              windowManager.win.focus();
+              if (windowManager?.providerView?.webContents && !windowManager.providerView.webContents.isDestroyed()) {
+                windowManager.providerView.webContents.focus();
+              }
             }
-          }
-        });
+          });
+        } else {
+          // Follow-up submit in same chat: switch back to fast polling and ensure fit_extend is active below limit
+          startFitExtension();
+        }
       }
     }
   }
@@ -191,6 +197,14 @@ if (!gotSingleInstanceLock) {
     // Attach input event listener on provider view
     windowManager.providerView.webContents.on('before-input-event', (event, input) => {
       handleInputEvent(event, input);
+    });
+
+    // Resume height polling on in-page or full navigation while visible & expanded
+    windowManager.providerView.webContents.on('did-finish-load', () => {
+      resumeHeightPoller();
+    });
+    windowManager.providerView.webContents.on('did-navigate-in-page', () => {
+      resumeHeightPoller();
     });
 
     // Tray Setup

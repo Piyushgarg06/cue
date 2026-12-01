@@ -121,8 +121,43 @@ function getPreExtensionPosition({ bounds, workArea, minPanelHeight = 360, margi
   };
 }
 
+/**
+ * Shared fit-height calculation for both live streaming and reopen/restore paths.
+ * Converts CSS content height at zoomFactor, adds collapsedHeight + bottomPadding,
+ * clamps to limit, and optionally enforces grow-only behavior.
+ *
+ * @param {Object} params
+ * @param {number} params.contentCssHeight - Inner content wrapper height in CSS pixels.
+ * @param {number} [params.collapsedHeight=70]
+ * @param {number} [params.bottomPadding=16]
+ * @param {number} [params.zoomFactor=0.67]
+ * @param {number} params.limit - Maximum window height allowed on current display.
+ * @param {number} [params.currentFitHeight=0] - Existing fit height when growOnly is true.
+ * @param {boolean} [params.growOnly=true]
+ * @returns {number} Integer window height clamped to [collapsedHeight, limit].
+ */
+function computeFitHeight({
+  contentCssHeight,
+  collapsedHeight = 70,
+  bottomPadding = 16,
+  zoomFactor = 0.67,
+  limit,
+  currentFitHeight = 0,
+  growOnly = true
+}) {
+  const safeContent = Number.isFinite(contentCssHeight) && contentCssHeight > 0 ? contentCssHeight : 0;
+  const contentWindowPx = Math.round(safeContent * zoomFactor);
+  const rawFit = safeContent > 0 ? (collapsedHeight + contentWindowPx + bottomPadding) : collapsedHeight;
+  const clamped = Math.min(limit, Math.max(collapsedHeight, rawFit));
+  if (growOnly) {
+    return Math.min(limit, Math.max(currentFitHeight || collapsedHeight, clamped));
+  }
+  return clamped;
+}
+
 module.exports = {
   computePosition,
   computeHeightLimit,
-  getPreExtensionPosition
+  getPreExtensionPosition,
+  computeFitHeight
 };

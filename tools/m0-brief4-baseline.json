@@ -1,0 +1,130 @@
+{
+  "timestamp": "2026-12-01T16:20:18.664Z",
+  "environment": {
+    "electron": "45.5.0",
+    "chrome": "156.0.8078.109",
+    "displayFrequency": 90,
+    "scaleFactor": 1.5,
+    "workArea": {
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 752
+    }
+  },
+  "baselineTimers": {
+    "requestedIntervalMs": 12,
+    "samples": 80,
+    "p50": 15.63,
+    "p95": 21.22,
+    "p99": 104.49,
+    "min": 13.04,
+    "max": 104.49,
+    "above1_5Frames_60Hz": 3,
+    "above1_5Frames_Display": 8
+  },
+  "loadTimesMs": {
+    "firstLoadMs": 9923,
+    "secondLoadMs": 13
+  },
+  "domScrollCandidates": [
+    {
+      "sel": "infinite-scroller",
+      "found": true,
+      "tag": "INFINITE-SCROLLER",
+      "clientHeight": 0,
+      "scrollHeight": 0,
+      "offsetHeight": 0,
+      "childrenHeight": 0,
+      "overflowY": "hidden",
+      "position": "relative",
+      "heightCss": "auto"
+    },
+    {
+      "sel": ".chat-history",
+      "found": true,
+      "tag": "DIV",
+      "clientHeight": 0,
+      "scrollHeight": 0,
+      "offsetHeight": 0,
+      "childrenHeight": 0,
+      "overflowY": "auto",
+      "position": "static",
+      "heightCss": "auto"
+    },
+    {
+      "sel": ".conversation-container",
+      "found": false
+    },
+    {
+      "sel": "chat-window",
+      "found": true,
+      "tag": "CHAT-WINDOW",
+      "clientHeight": 36,
+      "scrollHeight": 36,
+      "offsetHeight": 36,
+      "childrenHeight": 73,
+      "overflowY": "auto",
+      "position": "static",
+      "heightCss": "36.4894px"
+    },
+    {
+      "sel": "chat-window-content",
+      "found": true,
+      "tag": "CHAT-WINDOW-CONTENT",
+      "clientHeight": 0,
+      "scrollHeight": 0,
+      "offsetHeight": 0,
+      "childrenHeight": 0,
+      "overflowY": "visible",
+      "position": "static",
+      "heightCss": "auto"
+    },
+    {
+      "sel": ".chat-history-scroll-container",
+      "found": true,
+      "tag": "DIV",
+      "clientHeight": 0,
+      "scrollHeight": 36,
+      "offsetHeight": 0,
+      "childrenHeight": 36,
+      "overflowY": "hidden",
+      "position": "relative",
+      "heightCss": "0px"
+    },
+    {
+      "sel": "main",
+      "found": true,
+      "tag": "MAIN",
+      "clientHeight": 36,
+      "scrollHeight": 36,
+      "offsetHeight": 36,
+      "childrenHeight": 88,
+      "overflowY": "visible",
+      "position": "relative",
+      "heightCss": "36.4894px"
+    }
+  ],
+  "appMetrics": [
+    {
+      "type": "Browser",
+      "cpuPercent": 0
+    },
+    {
+      "type": "GPU",
+      "cpuPercent": 0
+    },
+    {
+      "type": "Utility",
+      "cpuPercent": 0
+    },
+    {
+      "type": "Tab",
+      "cpuPercent": 0
+    },
+    {
+      "type": "Tab",
+      "cpuPercent": 0
+    }
+  ]
+}

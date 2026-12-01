@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { computePosition, computeHeightLimit, getPreExtensionPosition } = require('../src/position');
+const { computePosition, computeHeightLimit, getPreExtensionPosition, computeFitHeight } = require('../src/position');
 const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET, PANEL_WIDTH, PANEL_HEIGHT, MAX_PANEL_HEIGHT, MIN_PANEL_HEIGHT, LIMIT_MARGIN } = require('../src/constants');
 
 const DEFAULT_SIZE = { width: PILL_WIDTH, height: PILL_HEIGHT };
@@ -338,4 +338,54 @@ test('pre-extension shift: moves window up once before animation if MIN_PANEL_HE
 
   assert.equal(resFit.shifted, false);
   assert.equal(resFit.y, 200);
+});
+
+test('computeFitHeight: unifies live and reopen conversion, clamping, and grow-only behavior', () => {
+  // Short answer (100 CSS px at 0.67 zoom -> 67 px + 70 + 16 = 153 px)
+  const shortH = computeFitHeight({
+    contentCssHeight: 100,
+    collapsedHeight: 70,
+    bottomPadding: 16,
+    zoomFactor: 0.67,
+    limit: 720,
+    currentFitHeight: 70,
+    growOnly: true
+  });
+  assert.equal(shortH, 153);
+
+  // Reopen produces the exact same height without forcing MIN_PANEL_HEIGHT
+  const reopenH = computeFitHeight({
+    contentCssHeight: 100,
+    collapsedHeight: 70,
+    bottomPadding: 16,
+    zoomFactor: 0.67,
+    limit: 720,
+    currentFitHeight: shortH,
+    growOnly: true
+  });
+  assert.equal(reopenH, shortH);
+
+  // Grow-only prevents shrinking while streaming
+  const noShrinkH = computeFitHeight({
+    contentCssHeight: 50,
+    collapsedHeight: 70,
+    bottomPadding: 16,
+    zoomFactor: 0.67,
+    limit: 720,
+    currentFitHeight: 310,
+    growOnly: true
+  });
+  assert.equal(noShrinkH, 310);
+
+  // Long answer clamps strictly to limit
+  const longH = computeFitHeight({
+    contentCssHeight: 1500,
+    collapsedHeight: 70,
+    bottomPadding: 16,
+    zoomFactor: 0.67,
+    limit: 720,
+    currentFitHeight: 310,
+    growOnly: true
+  });
+  assert.equal(longH, 720);
 });

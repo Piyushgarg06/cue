@@ -32,7 +32,8 @@ function createOverlayWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      webSecurity: true
+      webSecurity: true,
+      backgroundThrottling: false
     }
   });
 
@@ -52,6 +53,7 @@ function createOverlayWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
+      backgroundThrottling: false,
       partition: provider.partition,
       devTools: process.env.NODE_ENV === 'development'
     }
@@ -267,20 +269,36 @@ function createOverlayWindow() {
   // Preload provider in background immediately
   web.loadURL(provider.url);
 
-  function updateViewBounds(width, height) {
-    providerView.setBounds({ x: 0, y: 0, width, height });
-    const isCollapsed = height <= COLLAPSED_HEIGHT;
-    if (typeof providerView.setBorderRadius === 'function') {
-      providerView.setBorderRadius(isCollapsed ? PILL_RADIUS : PANEL_RADIUS);
-    }
-    if (!web.isDestroyed()) {
-      try {
-        web.setZoomFactor(0.67);
-      } catch {
-        // Ignored
+  let lastViewWidth = PILL_WIDTH;
+  let lastViewHeight = PILL_HEIGHT;
+  let lastAppliedRadius = PILL_RADIUS;
+  let lastCollapsedState = null;
+
+  function updateViewBounds(width, height, explicitCollapsed) {
+    const w = Math.round(width);
+    const h = Math.round(height);
+    if (w !== lastViewWidth || h !== lastViewHeight) {
+      providerView.setBounds({ x: 0, y: 0, width: w, height: h });
+      lastViewWidth = w;
+      lastViewHeight = h;
+      if (!web.isDestroyed()) {
+        try {
+          web.setZoomFactor(0.67);
+        } catch {
+          // Ignored
+        }
       }
     }
-    setCollapsedCssState(isCollapsed);
+    const isCollapsed = typeof explicitCollapsed === 'boolean' ? explicitCollapsed : (h <= COLLAPSED_HEIGHT);
+    const targetRadius = isCollapsed ? PILL_RADIUS : PANEL_RADIUS;
+    if (targetRadius !== lastAppliedRadius && typeof providerView.setBorderRadius === 'function') {
+      providerView.setBorderRadius(targetRadius);
+      lastAppliedRadius = targetRadius;
+    }
+    if (lastCollapsedState !== isCollapsed) {
+      lastCollapsedState = isCollapsed;
+      setCollapsedCssState(isCollapsed);
+    }
   }
 
   return {

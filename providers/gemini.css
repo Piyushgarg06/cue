@@ -9,8 +9,10 @@
  * - .disclaimer, bard-disclaimer, footer: Legal footers (hidden).
  * - .autosuggest-scrim, [class*="scrim"], gradients: Overlays (removed).
  * - input-container, input-area-v2: Prompt capsule pinned to top (80 CSS px / 54 window px).
- * - infinite-scroller, .chat-history, .conversation-container: Results scroller
- *   (polled read-only every 150 ms during streaming, returning single number scrollHeight).
+ * - chat-window infinite-scroller.chat-history: Results scroller pinned below prompt bar (top: 104 CSS px).
+ * - Inner conversation content wrapper anchor for numeric height check:
+ *   chat-window infinite-scroller.chat-history > .conversation-container (or user-query / model-response)
+ *   (polled read-only with adaptive interval, returning single integer CSS height only).
  */
 
 /* 1. Global Page Lock & Surface Background */
@@ -230,10 +232,8 @@ main {
   background-color: #131314 !important;
 }
 
-infinite-scroller,
-.chat-history,
-.conversation-container,
-[class*="conversation-container"] {
+chat-window infinite-scroller.chat-history,
+main infinite-scroller.chat-history {
   position: absolute !important;
   top: 104px !important; /* 80px bar + 24px insets */
   bottom: 0 !important;
@@ -242,11 +242,22 @@ infinite-scroller,
   height: calc(100% - 104px) !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
+  display: block !important;
   margin: 0 !important;
   padding: 8px 16px 16px 16px !important;
   box-sizing: border-box !important;
   background-color: #131314 !important;
   border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+chat-window .conversation-container,
+chat-window [class*="conversation-container"] {
+  position: static !important;
+  top: auto !important;
+  height: auto !important;
+  overflow: visible !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 /* 8. Typography, Hierarchy & Content Wrapping */

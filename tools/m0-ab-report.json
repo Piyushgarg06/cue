@@ -1,0 +1,67 @@
+{
+  "timestamp": "2026-12-01T16:31:04.568Z",
+  "displayFrequency": 90,
+  "scaleFactor": 1.5,
+  "abTable": [
+    {
+      "name": "baseline_all_on",
+      "durationMs": 2198,
+      "cpuTotal": 2.5,
+      "cpuTab": 0.82,
+      "cpuGpu": 0,
+      "cpuBrowser": 1.62
+    },
+    {
+      "name": "a_polling_off",
+      "durationMs": 2207,
+      "cpuTotal": 1.82,
+      "cpuTab": 0.38,
+      "cpuGpu": 0.89,
+      "cpuBrowser": 0.52
+    },
+    {
+      "name": "b_css_off",
+      "durationMs": 2171,
+      "cpuTotal": 3.73,
+      "cpuTab": 0.77,
+      "cpuGpu": 1.44,
+      "cpuBrowser": 1.52
+    },
+    {
+      "name": "c_zoom_1_0",
+      "durationMs": 2190,
+      "cpuTotal": 2.74,
+      "cpuTab": 0.69,
+      "cpuGpu": 1.11,
+      "cpuBrowser": 0.93
+    },
+    {
+      "name": "d_fixed_view_size",
+      "durationMs": 2191,
+      "cpuTotal": 0.82,
+      "cpuTab": 0.25,
+      "cpuGpu": 0.42,
+      "cpuBrowser": 0.15
+    },
+    {
+      "name": "e_anim_loop_idle",
+      "durationMs": 2187,
+      "cpuTotal": 0.58,
+      "cpuTab": 0.21,
+      "cpuGpu": 0.28,
+      "cpuBrowser": 0.08
+    }
+  ],
+  "cpuVisibleIdle": {
+    "total": 0.06,
+    "browser": 0.02,
+    "gpu": 0.03,
+    "tab": 0.01
+  },
+  "cpuHidden": {
+    "total": 0.04,
+    "browser": 0.01,
+    "gpu": 0.02,
+    "tab": 0.01
+  }
+}

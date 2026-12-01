@@ -19,16 +19,21 @@ const CURSOR_OFFSET = 16;
 const PANEL_WIDTH = 440;
 const PANEL_HEIGHT = 560;
 
-// Fit-to-result extension and limit constants (Fix Brief 3)
+// Fit-to-result extension and limit constants (Fix Brief 3 & 4)
 const MAX_PANEL_HEIGHT = 720;
 const MIN_PANEL_HEIGHT = 360;
 const DEFAULT_FALLBACK_HEIGHT = 560;
 const QUERY_PEEK = 120;
 const BOTTOM_PADDING = 16;
 const LIMIT_MARGIN = 8;
+const ZOOM_FACTOR = 0.67;
 
-// Height polling constants
-const HEIGHT_POLL_INTERVAL_MS = 150;
+// Adaptive height polling constants
+const HEIGHT_POLL_FAST_MS = 120; // Fast poll for 2s after change, submit, restore, or navigation
+const HEIGHT_POLL_SLOW_MS = 500; // Slow poll while waiting below limit
+const HEIGHT_POLL_FAST_WINDOW_MS = 2000;
+const HEIGHT_POLL_TIMEOUT_MS = 1000;
+const HEIGHT_POLL_INTERVAL_MS = HEIGHT_POLL_FAST_MS;
 const HEIGHT_IDLE_TIMEOUT_MS = 5000;
 
 // Cursor-exit rule constants (pure function, single place)
@@ -71,6 +76,11 @@ module.exports = {
   QUERY_PEEK,
   BOTTOM_PADDING,
   LIMIT_MARGIN,
+  ZOOM_FACTOR,
+  HEIGHT_POLL_FAST_MS,
+  HEIGHT_POLL_SLOW_MS,
+  HEIGHT_POLL_FAST_WINDOW_MS,
+  HEIGHT_POLL_TIMEOUT_MS,
   HEIGHT_POLL_INTERVAL_MS,
   HEIGHT_IDLE_TIMEOUT_MS,
   CURSOR_EXIT_MARGIN,

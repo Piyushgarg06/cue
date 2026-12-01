@@ -1,0 +1,80 @@
+[
+  {
+    "path": "html > body.ssr-nav-open.enable-lm-loading-animation > chat-app-orchestrator > chat-app.mobile.enable-lr26-markdown-styling > main.chat-app",
+    "rect": {
+      "top": 0,
+      "left": 0,
+      "w": 657,
+      "h": 836
+    },
+    "scrollH": 836,
+    "clientH": 836,
+    "display": "flex",
+    "overflowY": "hidden"
+  },
+  {
+    "path": "html > body.ssr-nav-open.enable-lm-loading-animation > chat-app-orchestrator > chat-app.mobile.enable-lr26-markdown-styling > main.chat-app > side-navigation-v2.content.enable-mweb-nav-improvements > mat-sidenav-container.mat-drawer-container.mat-sidenav-container > mat-sidenav.mat-drawer.mat-sidenav > div.mat-drawer-inner-container > side-navigation-content.ia-redesign.lr26 > div.sidenav-with-history-container.collapsed > div.overflow-container.mobile > infinite-scroller.lr26-theme.disable-scroll",
+    "rect": {
+      "top": 0,
+      "left": 0,
+      "w": 0,
+      "h": 0
+    },
+    "scrollH": 0,
+    "clientH": 0,
+    "display": "block",
+    "overflowY": "auto"
+  },
+  {
+    "path": "html > body.ssr-nav-open.enable-lm-loading-animation > chat-app-orchestrator > chat-app.mobile.enable-lr26-markdown-styling > main.chat-app > side-navigation-v2.content.enable-mweb-nav-improvements > mat-sidenav-container.mat-drawer-container.mat-sidenav-container > mat-sidenav.mat-drawer.mat-sidenav > div.mat-drawer-inner-container > side-navigation-content.ia-redesign.lr26 > div.sidenav-with-history-container.collapsed > div.overflow-container.mobile > infinite-scroller.lr26-theme.disable-scroll > div.chat-history.collapsed",
+    "rect": {
+      "top": 0,
+      "left": 0,
+      "w": 0,
+      "h": 0
+    },
+    "scrollH": 0,
+    "clientH": 0,
+    "display": "block",
+    "overflowY": "auto"
+  },
+  {
+    "path": "html > body.ssr-nav-open.enable-lm-loading-animation > chat-app-orchestrator > chat-app.mobile.enable-lr26-markdown-styling > main.chat-app > side-navigation-v2.content.enable-mweb-nav-improvements > bard-sidenav-container > bard-sidenav-content > div.content-wrapper > div.main-content.ng-trigger > div.content-container > chat-window.full-width-input.ng-tns-c3887690252-1",
+    "rect": {
+      "top": 0,
+      "left": 0,
+      "w": 657,
+      "h": 836
+    },
+    "scrollH": 836,
+    "clientH": 836,
+    "display": "flex",
+    "overflowY": "hidden"
+  },
+  {
+    "path": "html > body.ssr-nav-open.enable-lm-loading-animation > chat-app-orchestrator > chat-app.mobile.enable-lr26-markdown-styling > main.chat-app > side-navigation-v2.content.enable-mweb-nav-improvements > bard-sidenav-container > bard-sidenav-content > div.content-wrapper > div.main-content.ng-trigger > div.content-container > chat-window.full-width-input.ng-tns-c3887690252-1 > div.xap-uploader-dropzone.chat-container > chat-window-content.ng-tns-c3887690252-1.input-below-chat-history",
+    "rect": {
+      "top": 0,
+      "left": 0,
+      "w": 0,
+      "h": 0
+    },
+    "scrollH": 0,
+    "clientH": 0,
+    "display": "contents",
+    "overflowY": "visible"
+  },
+  {
+    "path": "html > body.ssr-nav-open.enable-lm-loading-animation > chat-app-orchestrator > chat-app.mobile.enable-lr26-markdown-styling > main.chat-app > side-navigation-v2.content.enable-mweb-nav-improvements > bard-sidenav-container > bard-sidenav-content > div.content-wrapper > div.main-content.ng-trigger > div.content-container > chat-window.full-width-input.ng-tns-c3887690252-1 > div.xap-uploader-dropzone.chat-container > chat-window-content.ng-tns-c3887690252-1.input-below-chat-history > div.chat-history-scroll-container.lm > infinite-scroller.chat-history.enable-lm-fast-follows",
+    "rect": {
+      "top": 104,
+      "left": 0,
+      "w": 657,
+      "h": 732
+    },
+    "scrollH": 735,
+    "clientH": 731,
+    "display": "flex",
+    "overflowY": "auto"
+  }
+]

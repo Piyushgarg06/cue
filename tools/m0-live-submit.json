@@ -1,0 +1,265 @@
+{
+  "load1Ms": 10426,
+  "domSnapshot": {
+    "url": "https://gemini.google.com/app",
+    "hasInput": true,
+    "placeholderText": "Ask Gemini",
+    "scrollerFound": true,
+    "scrollerScrollH": 735,
+    "scrollerClientH": 731,
+    "scrollerChildren": [
+      {
+        "tag": "DIV",
+        "cls": "zero-state-container modular-zero-state-container ng-star-inserted",
+        "scrollH": 743,
+        "clientH": 743,
+        "rectH": 743
+      }
+    ]
+  },
+  "submitResult": {
+    "attempted": true,
+    "series": [
+      {
+        "tMs": 504,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 1007,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 1521,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 2025,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 2540,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 3054,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 3569,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 4093,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 4601,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 5116,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 5617,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 6122,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 6637,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 7151,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 7666,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 8167,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 8682,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 9183,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 9685,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      },
+      {
+        "tMs": 10199,
+        "url": "https://gemini.google.com/app",
+        "scrollerSH": 735,
+        "scrollerCH": 731,
+        "convFound": false,
+        "convSH": null,
+        "convRectH": null,
+        "hasResp": false,
+        "respRectH": null,
+        "hasDialog": false
+      }
+    ]
+  }
+}
