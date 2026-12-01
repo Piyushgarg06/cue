@@ -1,44 +1,54 @@
 const { app, globalShortcut, dialog, Tray, Menu, nativeImage, screen } = require('electron');
+const fs = require('fs');
 const path = require('path');
 
 app.setName('Cue');
-app.setPath('userData', path.join(app.getPath('appData'), 'Cue'));
+const userDataDir = path.join(app.getPath('appData'), 'Cue');
+try {
+  if (!fs.existsSync(userDataDir)) {
+    fs.mkdirSync(userDataDir, { recursive: true });
+  }
+} catch {
+  // Handled by Electron fallback
+}
+app.setPath('userData', userDataDir);
 
-const { createOverlayWindow } = require('./window');
-const { computePosition } = require('./position');
-const {
-  PILL_WIDTH,
-  COLLAPSED_HEIGHT,
-  PANEL_WIDTH,
-  PANEL_HEIGHT
-} = require('./constants');
-const {
-  setWindowManager,
-  getState,
-  getMode,
-  isExpanded,
-  resetFitHeight,
-  setMode,
-  recordTyping,
-  recordEngage,
-  engage,
-  disengageToFollowing,
-  startAppearAnimation,
-  startCloseAnimation,
-  reverseCloseAnimation,
-  startFitExtension,
-  startCollapseAnimation,
-  resumeHeightPoller,
-  cancelAnimations,
-  cancelAnimationAndSnap,
-  setupDisplayListeners
-} = require('./follower');
-const { PROVIDERS } = require('./provider');
-
+// Acquire single-instance lock BEFORE anything initializes windows, partitions, or caches
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
   app.quit();
 } else {
+  const { createOverlayWindow } = require('./window');
+  const { computePosition } = require('./position');
+  const {
+    PILL_WIDTH,
+    COLLAPSED_HEIGHT,
+    PANEL_WIDTH,
+    PANEL_HEIGHT
+  } = require('./constants');
+  const {
+    setWindowManager,
+    getState,
+    getMode,
+    isExpanded,
+    resetFitHeight,
+    setMode,
+    recordTyping,
+    recordEngage,
+    engage,
+    disengageToFollowing,
+    startAppearAnimation,
+    startCloseAnimation,
+    reverseCloseAnimation,
+    startFitExtension,
+    startCollapseAnimation,
+    resumeHeightPoller,
+    cancelAnimations,
+    cancelAnimationAndSnap,
+    setupDisplayListeners
+  } = require('./follower');
+  const { PROVIDERS } = require('./provider');
+
   let windowManager = null;
   let tray = null;
   let isAltNRegistered = false;
