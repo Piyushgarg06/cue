@@ -33,8 +33,6 @@ const HEIGHT_POLL_FAST_MS = 120; // Fast poll for 2s after change, submit, resto
 const HEIGHT_POLL_SLOW_MS = 500; // Slow poll while waiting below limit
 const HEIGHT_POLL_FAST_WINDOW_MS = 2000;
 const HEIGHT_POLL_TIMEOUT_MS = 1000;
-const HEIGHT_POLL_INTERVAL_MS = HEIGHT_POLL_FAST_MS;
-const HEIGHT_IDLE_TIMEOUT_MS = 5000;
 
 // Cursor-exit rule constants (pure function, single place)
 const CURSOR_EXIT_MARGIN = 12; // 12 px margin beyond window rectangle
@@ -81,8 +79,6 @@ module.exports = {
   HEIGHT_POLL_SLOW_MS,
   HEIGHT_POLL_FAST_WINDOW_MS,
   HEIGHT_POLL_TIMEOUT_MS,
-  HEIGHT_POLL_INTERVAL_MS,
-  HEIGHT_IDLE_TIMEOUT_MS,
   CURSOR_EXIT_MARGIN,
   CURSOR_EXIT_MIN_DELTA,
   TYPING_GUARD_MS,
