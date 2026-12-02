@@ -15,15 +15,16 @@ const PANEL_RADIUS = 20;
 
 const CURSOR_OFFSET = 16;
 
-// Expanded answering panel dimensions: 440 x 560 px (fallback)
+// Expanded answering panel dimensions: strictly smaller than half the screen height
 const PANEL_WIDTH = 440;
-const PANEL_HEIGHT = 560;
+const PANEL_HEIGHT = 340;
 
-// Fit-to-result extension and limit constants (Fix Brief 3 & 4)
-const MAX_PANEL_HEIGHT = 720;
-const MIN_PANEL_HEIGHT = 360;
-const DEFAULT_FALLBACK_HEIGHT = 560;
-const QUERY_PEEK = 120;
+// Fit-to-result extension and limit constants
+const MAX_PANEL_HEIGHT = 360;
+const MIN_PANEL_HEIGHT = 240;
+const DEFAULT_FALLBACK_HEIGHT = 340;
+const MAX_SCREEN_HEIGHT_RATIO = 0.45; // Guarantees final height < 50% of display workArea height
+const QUERY_PEEK = 90;
 const BOTTOM_PADDING = 16;
 const LIMIT_MARGIN = 8;
 const ZOOM_FACTOR = 0.67;
@@ -71,6 +72,7 @@ module.exports = {
   MAX_PANEL_HEIGHT,
   MIN_PANEL_HEIGHT,
   DEFAULT_FALLBACK_HEIGHT,
+  MAX_SCREEN_HEIGHT_RATIO,
   QUERY_PEEK,
   BOTTOM_PADDING,
   LIMIT_MARGIN,

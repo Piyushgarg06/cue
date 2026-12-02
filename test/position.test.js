@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { computePosition, computeHeightLimit, getPreExtensionPosition, computeFitHeight } = require('../src/position');
-const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET, PANEL_WIDTH, PANEL_HEIGHT, MAX_PANEL_HEIGHT, MIN_PANEL_HEIGHT, LIMIT_MARGIN } = require('../src/constants');
+const { PILL_WIDTH, PILL_HEIGHT, CURSOR_OFFSET, PANEL_WIDTH, PANEL_HEIGHT, MAX_PANEL_HEIGHT, MIN_PANEL_HEIGHT, LIMIT_MARGIN, MAX_SCREEN_HEIGHT_RATIO } = require('../src/constants');
 
 const DEFAULT_SIZE = { width: PILL_WIDTH, height: PILL_HEIGHT };
 const PANEL_SIZE = { width: PANEL_WIDTH, height: PANEL_HEIGHT };
@@ -294,41 +294,56 @@ test('expanded panel clamping: handles second display with custom workArea offse
   assert.ok(pos.y + PANEL_HEIGHT <= secondMonitorWorkArea.y + secondMonitorWorkArea.height);
 });
 
-test('height limit: calculates space below window top clamped to MAX_PANEL_HEIGHT', () => {
-  // Window at top: 100 on 1080p display -> space below is (1080 - 100 - 8) = 972 > 720 -> limit = 720
+test('height limit: calculates space below window top clamped to MAX_PANEL_HEIGHT and strictly under half screen height', () => {
+  // On 1080p display: half = 540, maxScreenRatio (0.45) = 486, MAX_PANEL_HEIGHT = 360 -> limit = 360
   const limitTop = computeHeightLimit({
     windowTop: 100,
     workArea: STD_WORK_AREA,
     maxPanelHeight: MAX_PANEL_HEIGHT,
-    margin: LIMIT_MARGIN
+    margin: LIMIT_MARGIN,
+    maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
   });
-  assert.equal(limitTop, 720);
+  assert.equal(limitTop, 360);
+  assert.ok(limitTop < STD_WORK_AREA.height / 2);
 
-  // Window near bottom: y = 800 -> space below is (1080 - 800 - 8) = 272 < 720 -> limit = 272
+  // On 150%-scaled 1280x752 laptop display: half = 376, 0.45 * 752 = 338 < 360 -> limit = 338
+  const scaledWorkArea = { x: 0, y: 0, width: 1280, height: 752 };
+  const limitScaled = computeHeightLimit({
+    windowTop: 40,
+    workArea: scaledWorkArea,
+    maxPanelHeight: MAX_PANEL_HEIGHT,
+    margin: LIMIT_MARGIN,
+    maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
+  });
+  assert.equal(limitScaled, 338);
+  assert.ok(limitScaled < scaledWorkArea.height / 2);
+
+  // Window near bottom: y = 850 on 1080p -> space below is (1080 - 850 - 8) = 222 < 360 -> limit = 222
   const limitBottom = computeHeightLimit({
-    windowTop: 800,
+    windowTop: 850,
     workArea: STD_WORK_AREA,
     maxPanelHeight: MAX_PANEL_HEIGHT,
-    margin: LIMIT_MARGIN
+    margin: LIMIT_MARGIN,
+    maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
   });
-  assert.equal(limitBottom, 272);
+  assert.equal(limitBottom, 222);
 });
 
 test('pre-extension shift: moves window up once before animation if MIN_PANEL_HEIGHT cannot fit', () => {
-  // Window at y = 800: 800 + 360 + 8 = 1168 > 1080 -> cannot fit min 360px
+  // Window at y = 900: 900 + 240 + 8 = 1148 > 1080 -> cannot fit min 240px
   const res = getPreExtensionPosition({
-    bounds: { x: 500, y: 800, width: 440 },
+    bounds: { x: 500, y: 900, width: 440 },
     workArea: STD_WORK_AREA,
     minPanelHeight: MIN_PANEL_HEIGHT,
     margin: LIMIT_MARGIN
   });
 
   assert.equal(res.shifted, true);
-  // Shifted position allows minPanelHeight (360) + margin (8) to fit within workArea
+  // Shifted position allows minPanelHeight (240) + margin (8) to fit within workArea
   assert.ok(res.y + MIN_PANEL_HEIGHT + LIMIT_MARGIN <= STD_WORK_AREA.y + STD_WORK_AREA.height);
-  assert.equal(res.y, (1080 - 360 - 8)); // 712
+  assert.equal(res.y, (1080 - MIN_PANEL_HEIGHT - LIMIT_MARGIN)); // 832
 
-  // Window at y = 200: 200 + 360 + 8 = 568 <= 1080 -> fits comfortably without shifting
+  // Window at y = 200: 200 + 240 + 8 = 448 <= 1080 -> fits comfortably without shifting
   const resFit = getPreExtensionPosition({
     bounds: { x: 500, y: 200, width: 440 },
     workArea: STD_WORK_AREA,
@@ -347,7 +362,7 @@ test('computeFitHeight: unifies live and reopen conversion, clamping, and grow-o
     collapsedHeight: 70,
     bottomPadding: 16,
     zoomFactor: 0.67,
-    limit: 720,
+    limit: 338,
     currentFitHeight: 70,
     growOnly: true
   });
@@ -359,7 +374,7 @@ test('computeFitHeight: unifies live and reopen conversion, clamping, and grow-o
     collapsedHeight: 70,
     bottomPadding: 16,
     zoomFactor: 0.67,
-    limit: 720,
+    limit: 338,
     currentFitHeight: shortH,
     growOnly: true
   });
@@ -371,21 +386,21 @@ test('computeFitHeight: unifies live and reopen conversion, clamping, and grow-o
     collapsedHeight: 70,
     bottomPadding: 16,
     zoomFactor: 0.67,
-    limit: 720,
-    currentFitHeight: 310,
+    limit: 338,
+    currentFitHeight: 280,
     growOnly: true
   });
-  assert.equal(noShrinkH, 310);
+  assert.equal(noShrinkH, 280);
 
-  // Long answer clamps strictly to limit
+  // Long answer clamps strictly to limit (< half screen height)
   const longH = computeFitHeight({
     contentCssHeight: 1500,
     collapsedHeight: 70,
     bottomPadding: 16,
     zoomFactor: 0.67,
-    limit: 720,
-    currentFitHeight: 310,
+    limit: 338,
+    currentFitHeight: 280,
     growOnly: true
   });
-  assert.equal(longH, 720);
+  assert.equal(longH, 338);
 });

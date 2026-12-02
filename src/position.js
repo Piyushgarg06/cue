@@ -75,18 +75,21 @@ function computePosition({ cursor, size, workArea, offset = 16 }) {
 
 /**
  * Computes the dynamic height limit for the expanded window.
- * limit = min(space from window top to bottom of workArea minus margin, maxPanelHeight).
+ * Keeps the window strictly smaller than half the display workArea height.
+ * limit = min(space from window top to bottom of workArea minus margin, maxPanelHeight, floor(workArea.height * maxScreenRatio)).
  *
  * @param {Object} params
  * @param {number} params.windowTop - Current top edge (y) of the window.
  * @param {{ x: number, y: number, width: number, height: number }} params.workArea
- * @param {number} [params.maxPanelHeight=720]
+ * @param {number} [params.maxPanelHeight=360]
  * @param {number} [params.margin=8]
+ * @param {number} [params.maxScreenRatio=0.45]
  * @returns {number} Maximum height in window pixels.
  */
-function computeHeightLimit({ windowTop, workArea, maxPanelHeight = 720, margin = 8 }) {
+function computeHeightLimit({ windowTop, workArea, maxPanelHeight = 360, margin = 8, maxScreenRatio = 0.45 }) {
   const spaceBelow = (workArea.y + workArea.height) - windowTop - margin;
-  return Math.max(0, Math.min(maxPanelHeight, spaceBelow));
+  const halfScreenCap = Math.floor(workArea.height * maxScreenRatio);
+  return Math.max(0, Math.min(maxPanelHeight, halfScreenCap, spaceBelow));
 }
 
 /**

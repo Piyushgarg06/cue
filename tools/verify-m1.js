@@ -11,7 +11,8 @@ const {
   PILL_WIDTH,
   COLLAPSED_HEIGHT,
   MAX_PANEL_HEIGHT,
-  LIMIT_MARGIN
+  LIMIT_MARGIN,
+  MAX_SCREEN_HEIGHT_RATIO
 } = require('../src/constants');
 const { computeHeightLimit } = require('../src/position');
 const follower = require('../src/follower');
@@ -90,7 +91,7 @@ app.whenReady().then(async () => {
   web.setZoomFactor(0.67);
   await web.insertCSS(cssText);
 
-  const limit = computeHeightLimit({ windowTop: 20, workArea: display.workArea, maxPanelHeight: MAX_PANEL_HEIGHT, margin: LIMIT_MARGIN });
+  const limit = computeHeightLimit({ windowTop: 20, workArea: display.workArea, maxPanelHeight: MAX_PANEL_HEIGHT, margin: LIMIT_MARGIN, maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO });
 
   // Test A: Long streaming answer on first run
   win.setBounds({ x: 100, y: 20, width: PILL_WIDTH, height: COLLAPSED_HEIGHT });

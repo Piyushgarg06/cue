@@ -1,81 +1,81 @@
 {
-  "limit": 720,
+  "limit": 338,
   "testA_longStream": {
-    "longFinalHeight": 720,
+    "longFinalHeight": 338,
     "reachedLimit": true,
     "pollStoppedAtLimit": true,
     "series": [
       {
-        "tMs": 152,
-        "height": 164
+        "tMs": 163,
+        "height": 148
       },
       {
-        "tMs": 308,
-        "height": 222
+        "tMs": 303,
+        "height": 242
       },
       {
-        "tMs": 449,
-        "height": 348
+        "tMs": 443,
+        "height": 306
       },
       {
-        "tMs": 590,
-        "height": 480
+        "tMs": 584,
+        "height": 330
       },
       {
-        "tMs": 733,
-        "height": 604
+        "tMs": 726,
+        "height": 338
       },
       {
-        "tMs": 889,
-        "height": 674
+        "tMs": 868,
+        "height": 338
       },
       {
-        "tMs": 1046,
-        "height": 702
+        "tMs": 1036,
+        "height": 338
       },
       {
-        "tMs": 1203,
-        "height": 714
+        "tMs": 1198,
+        "height": 338
       },
       {
-        "tMs": 1345,
-        "height": 720
+        "tMs": 1339,
+        "height": 338
       },
       {
-        "tMs": 1486,
-        "height": 720
+        "tMs": 1480,
+        "height": 338
       },
       {
-        "tMs": 1629,
-        "height": 720
+        "tMs": 1622,
+        "height": 338
       },
       {
-        "tMs": 1770,
-        "height": 720
+        "tMs": 1763,
+        "height": 338
       },
       {
-        "tMs": 1928,
-        "height": 720
+        "tMs": 1903,
+        "height": 338
       },
       {
-        "tMs": 2070,
-        "height": 720
+        "tMs": 2043,
+        "height": 338
       },
       {
-        "tMs": 2213,
-        "height": 720
+        "tMs": 2183,
+        "height": 338
       },
       {
-        "tMs": 2354,
-        "height": 720
+        "tMs": 2325,
+        "height": 338
       },
       {
-        "tMs": 2509,
-        "height": 720
+        "tMs": 2466,
+        "height": 338
       },
       {
-        "tMs": 2663,
-        "height": 720
+        "tMs": 2607,
+        "height": 338
       }
     ]
   },
@@ -83,14 +83,14 @@
     "mediumLiveHeight": 236,
     "mediumReopenHeight": 236,
     "diffMediumVsReopenPx": 0,
-    "followUpHeight": 464,
-    "reopenHeight": 464,
+    "followUpHeight": 338,
+    "reopenHeight": 338,
     "diffFollowUpVsReopenPx": 0,
     "slowCallsPerSecWhileIdleBelowLimit": 2
   },
   "testC_slowStart10_5s": {
-    "heightBeforeChunk": 190,
-    "heightAfterSlowStart": 518,
+    "heightBeforeChunk": 160,
+    "heightAfterSlowStart": 338,
     "grewAfter10_5sPause": true
   }
 }

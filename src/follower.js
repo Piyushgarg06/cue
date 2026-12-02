@@ -13,6 +13,7 @@ const {
   MAX_PANEL_HEIGHT,
   MIN_PANEL_HEIGHT,
   DEFAULT_FALLBACK_HEIGHT,
+  MAX_SCREEN_HEIGHT_RATIO,
   QUERY_PEEK,
   BOTTOM_PADDING,
   LIMIT_MARGIN,
@@ -260,7 +261,8 @@ function getCurrentHeightLimit() {
     windowTop: anchorY,
     workArea: display.workArea,
     maxPanelHeight: MAX_PANEL_HEIGHT,
-    margin: LIMIT_MARGIN
+    margin: LIMIT_MARGIN,
+    maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
   });
 }
 
@@ -426,7 +428,8 @@ function startFitExtension(onComplete) {
     windowTop: currentBounds.y,
     workArea: display.workArea,
     maxPanelHeight: MAX_PANEL_HEIGHT,
-    margin: LIMIT_MARGIN
+    margin: LIMIT_MARGIN,
+    maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
   });
 
   // Start immediately with bar + QUERY_PEEK so the window starts moving on submit
@@ -477,7 +480,8 @@ function startAppearAnimation(onComplete) {
       windowTop: initialPos.y,
       workArea: display.workArea,
       maxPanelHeight: MAX_PANEL_HEIGHT,
-      margin: LIMIT_MARGIN
+      margin: LIMIT_MARGIN,
+      maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
     });
     targetH = Math.min(limit, targetH);
     fitTargetHeight = targetH;
@@ -586,7 +590,8 @@ function reverseCloseAnimation() {
         windowTop: fullPos.y,
         workArea: display.workArea,
         maxPanelHeight: MAX_PANEL_HEIGHT,
-        margin: LIMIT_MARGIN
+        margin: LIMIT_MARGIN,
+        maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
       });
       targetH = Math.min(limit, targetH);
     }
@@ -614,7 +619,8 @@ function reverseCloseAnimation() {
       windowTop: currentBounds.y,
       workArea: display.workArea,
       maxPanelHeight: MAX_PANEL_HEIGHT,
-      margin: LIMIT_MARGIN
+      margin: LIMIT_MARGIN,
+      maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
     });
     const targetH = Math.min(limit, Math.max(COLLAPSED_HEIGHT, fitTargetHeight));
     activeAnimation = {
