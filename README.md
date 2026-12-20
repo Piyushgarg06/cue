@@ -8,18 +8,57 @@
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%202004%2B%20%7C%2011-1c1c1e?style=flat-square&labelColor=0e0e10">
   <img alt="Electron" src="https://img.shields.io/badge/electron-45.5-1c1c1e?style=flat-square&labelColor=0e0e10">
   <img alt="Tests" src="https://img.shields.io/badge/tests-40%20passing-1c1c1e?style=flat-square&labelColor=0e0e10">
-  <img alt="Release" src="https://img.shields.io/badge/release-v0.1.0-1c1c1e?style=flat-square&labelColor=0e0e10">
+  <img alt="Version" src="https://img.shields.io/badge/version-v0.1.0-1c1c1e?style=flat-square&labelColor=0e0e10">
 </p>
 
 <br>
 
-[![Cue Launch Film — On your screen, not on theirs.](final_ad/poster.jpg)](final_ad/cue-launch-film.mp4)
+[![Cue Launch Film — On your screen, not on theirs.](final_ad/cue-launch-film.gif)](final_ad/cue-launch-film.mp4)
 
-**[Watch the Launch Film (`cue-launch-film.mp4`, 44 s · 1080p60)](final_ad/cue-launch-film.mp4)** · [Raw Video Download](https://github.com/Piyushgarg06/cue/raw/main/final_ad/cue-launch-film.mp4) · [Releases](https://github.com/Piyushgarg06/cue/releases)
+**[Watch Full 1080p60 Video with Audio (`cue-launch-film.mp4`)](final_ad/cue-launch-film.mp4)** · [Raw Video Download](https://github.com/Piyushgarg06/cue/raw/main/final_ad/cue-launch-film.mp4) · [Download & Run](#download--run)
 
-*Score: Frédéric Chopin — Étude in A minor, Op. 25, No. 11 ("Winter Wind"), performed by Edward Neeman (Public Domain).*
+*Score in full MP4: Frédéric Chopin — Étude in A minor, Op. 25, No. 11 ("Winter Wind"), performed by Edward Neeman (Public Domain).*
 
 </div>
+
+---
+
+## Download & Run
+
+> **A dedicated download website is coming soon.** Pre-built binaries are not published on GitHub Releases yet — right now, run Cue directly from source or build your own Windows `.exe` in two commands.
+
+### Requirements
+
+- **Windows 10 (version 2004 or newer)** or **Windows 11**
+- **[Node.js](https://nodejs.org/) 22 or newer** (developed and tested on Node `v24.15.0`)
+
+### 1. Run Immediately from Source
+
+```powershell
+git clone https://github.com/Piyushgarg06/cue.git
+cd cue
+npm install
+npm start
+```
+
+### 2. Build a Standalone Windows Installer & Portable `.exe`
+
+```powershell
+npm run dist
+```
+
+This outputs both executables into `dist/`:
+
+- `dist/Cue-Setup-0.1.0.exe` — Windows installer (Start Menu / Desktop shortcuts and uninstaller)
+- `dist/Cue-0.1.0-portable.exe` — Standalone portable executable (run directly with no installation)
+
+> **SmartScreen note:** Self-built executables are unsigned. If Windows Defender SmartScreen appears on first launch, choose **More info → Run anyway**.
+>
+> **IDE terminal note:** If your editor sets `ELECTRON_RUN_AS_NODE=1`, clear it before launching Electron:
+> ```powershell
+> Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+> npm start
+> ```
 
 ---
 
@@ -116,21 +155,7 @@ All dimensions, radii, polling intervals, and durations live in a single source 
 
 ---
 
-## Releases
-
-All tagged builds and standalone Windows executables are published on the [GitHub Releases](https://github.com/Piyushgarg06/cue/releases) page.
-
-### `v0.1.0` — Initial Public Release
-
-| Asset | Size | SHA-256 | Purpose |
-| :--- | :--- | :--- | :--- |
-| **`Cue-Setup-0.1.0.exe`** | `116.35 MB` | `91D60DC08F99DD8E0CAB28A8EFE868BB96A56BA2F88F7E8938C07688E08FA1FA` | Windows installer (recommended — Start Menu / Desktop shortcuts and uninstaller). |
-| **`Cue-0.1.0-portable.exe`** | `105.82 MB` | `D7066734D54481931835098EEFE49F9EC68F757D3169E8F4A1238BC2C9AFD4C7` | Standalone portable executable (run directly with no installation). |
-| **`cue-launch-film.mp4`** | `2.11 MB` | — | Launch film (`1920×1080`, `60 fps`, `44.0 s`, H.264/AAC, `-13.7 LUFS`, `LRA 14.2 LU`). |
-
-> **SmartScreen note:** Releases are currently unsigned. If Windows Defender SmartScreen appears on first launch, choose **More info → Run anyway**.
-
-**Included in `v0.1.0`:**
+## What's Included (`v0.1.0`)
 
 - Cursor-attached frameless overlay summoned and dismissed with **`Win + Alt`**.
 - Hidden from screen shares and recordings via `WDA_EXCLUDEFROMCAPTURE` (`win.setContentProtection(true)`).
@@ -141,40 +166,6 @@ All tagged builds and standalone Windows executables are published on the [GitHu
 - Automatic Google Sign-In detection and unstyled `1.0`-zoom fallback when signed out.
 - Bounded `did-fail-load` retry (`1 s / 2 s / 4 s`), same-document CSS preservation, and anti-throttling performance switches.
 - Unit test suite: **`40/40` passing** (`npm test`).
-
----
-
-## Installation & Development
-
-### Requirements
-
-- Windows 10 (version 2004 or newer) or Windows 11
-- [Node.js](https://nodejs.org/) 22 or newer (developed and tested on Node `v24.15.0`)
-
-### Quick Install (Windows)
-
-Download **`Cue-Setup-0.1.0.exe`** (or the portable **`Cue-0.1.0-portable.exe`**) from the [latest release](https://github.com/Piyushgarg06/cue/releases/latest) and run it — no Node.js required.
-
-### Build From Source
-
-```powershell
-git clone https://github.com/Piyushgarg06/cue.git
-cd cue
-npm install
-npm start
-```
-
-To package your own Windows installer and portable executable into `dist/`:
-
-```powershell
-npm run dist
-```
-
-> **IDE terminal note:** If your editor sets `ELECTRON_RUN_AS_NODE=1` in its integrated terminal, clear it before launching Electron:
-> ```powershell
-> Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-> npm start
-> ```
 
 ### Run Tests
 
@@ -207,6 +198,7 @@ cue/
 ├── test/                       # 40 unit tests (node:test)
 ├── tools/                      # Dev-only measurement and baseline scripts (CUE_DEBUG=1)
 └── final_ad/
+    ├── cue-launch-film.gif
     ├── cue-launch-film.mp4
     └── poster.jpg
 ```
