@@ -82,7 +82,12 @@ let cachedFrameIntervalMs = 1000 / 60;
 let lastCtrlCheckTimeMs = 0;
 let cachedCtrlDown = false;
 let windowManager = null;
+let debugHarness = null;
 let currentState = makeState('hidden', false);
+
+function setDebugHarness(h) {
+  debugHarness = h;
+}
 
 let activeAnimation = null;
 let lastBounds = { x: 0, y: 0, width: PILL_WIDTH, height: COLLAPSED_HEIGHT };
@@ -101,6 +106,8 @@ let heightPollerActive = false;
 let isHeightPollInFlight = false;
 let heightPollToken = 0;
 let lastHeightChangeTime = 0;
+let lastPollDurationMs = 0;
+let heightPollBackoffMs = HEIGHT_POLL_FAST_MS;
 let heightPollTimestamps = [];
 
 function setWindowManager(wm) {
@@ -156,6 +163,7 @@ function recordEngage() {
 function engage() {
   if (currentState.mode === 'closing') return;
   currentState = transition(currentState, 'CTRL_HOLD');
+  debugHarness?.collector?.recordStateTransition('engage');
   ctrlHoldTime = 0;
   recordEngage();
 
@@ -184,7 +192,8 @@ function disengageToFollowing() {
 
   const win = windowManager?.win;
   if (win && !win.isDestroyed()) {
-    win.setIgnoreMouseEvents(true);
+    const dbgFlags = debugHarness?.flags;
+    win.setIgnoreMouseEvents(Boolean(!dbgFlags?.normalWin));
     const cursor = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cursor);
     const height = currentState.expanded ? fitTargetHeight : COLLAPSED_HEIGHT;
@@ -228,15 +237,12 @@ async function getResultsScrollHeight(webContents) {
       (() => {
         const scroller = document.querySelector('chat-window infinite-scroller.chat-history, main infinite-scroller.chat-history, chat-window .chat-history');
         if (!scroller) return 0;
-        const convs = scroller.querySelectorAll('.conversation-container, [class*="conversation-container"], user-query, model-response');
+        const convs = scroller.querySelectorAll('.conversation-container, user-query, model-response');
         if (!convs.length) return 0;
         const scrollerTop = scroller.getBoundingClientRect().top - scroller.scrollTop;
-        let maxBottom = 0;
-        for (let i = 0; i < convs.length; i++) {
-          const b = convs[i].getBoundingClientRect().bottom - scrollerTop;
-          if (b > maxBottom) maxBottom = b;
-        }
-        return maxBottom > 0 ? Math.ceil(maxBottom) : 0;
+        const last = convs[convs.length - 1];
+        const b = last.getBoundingClientRect().bottom - scrollerTop;
+        return b > 0 ? Math.ceil(b) : 0;
       })()
     `, true);
     const timeoutPromise = new Promise((_, reject) => {
@@ -292,7 +298,10 @@ async function runSingleHeightPoll(token) {
   heightPollTimestamps.push(Date.now());
   if (heightPollTimestamps.length > 100) heightPollTimestamps.shift();
 
+  const tPoll0 = performance.now();
   const contentCssHeight = await getResultsScrollHeight(web);
+  const pollDurationMs = Math.round((performance.now() - tPoll0) * 100) / 100;
+  lastPollDurationMs = pollDurationMs;
   isHeightPollInFlight = false;
 
   if (!heightPollerActive || token !== heightPollToken) return;
@@ -318,16 +327,28 @@ async function runSingleHeightPoll(token) {
       contentCssHeight,
       collapsedHeight: COLLAPSED_HEIGHT,
       bottomPadding: BOTTOM_PADDING,
-      zoomFactor: ZOOM_FACTOR,
+      zoomFactor: debugHarness?.flags?.zoom1 ? 1.0 : ZOOM_FACTOR,
       limit: currentLimit,
       currentFitHeight: fitTargetHeight,
       growOnly: true
     });
 
+    if (debugHarness) {
+      debugHarness.collector.recordHeightPollSample({
+        durationMs: pollDurationMs,
+        contentCssHeight,
+        nextH,
+        limit: currentLimit
+      });
+    }
+
     if (nextH > fitTargetHeight) {
       fitTargetHeight = nextH;
       lastHeightChangeTime = Date.now();
-      if (activeAnimation && activeAnimation.type === 'fit_extend') {
+      if (debugHarness?.flags?.animOff && !debugHarness?.flags?.resizeOff && currentState.mode === 'engaged') {
+        const b = win.getBounds();
+        applyBoundsIfChanged(win, b.x, b.y, PILL_WIDTH, fitTargetHeight, false, false);
+      } else if (activeAnimation && activeAnimation.type === 'fit_extend') {
         activeAnimation.targetH = fitTargetHeight;
         activeAnimation.limit = currentLimit;
       }
@@ -339,10 +360,16 @@ async function runSingleHeightPoll(token) {
     return;
   }
 
-  // Adaptive delay: fast (120 ms) for 2s after change/submit/restore/nav, slow (500 ms) otherwise
+  // Adaptive delay: fast (120 ms) for 2s after change/submit/restore/nav, slow (500 ms) otherwise.
+  // If a layout query takes > 30 ms on the renderer main thread, back off (2x, capped at slow rate).
   const sinceChange = Date.now() - lastHeightChangeTime;
-  const nextDelay = sinceChange < HEIGHT_POLL_FAST_WINDOW_MS ? HEIGHT_POLL_FAST_MS : HEIGHT_POLL_SLOW_MS;
-  scheduleNextHeightPoll(nextDelay, token);
+  const baseDelay = sinceChange < HEIGHT_POLL_FAST_WINDOW_MS ? HEIGHT_POLL_FAST_MS : HEIGHT_POLL_SLOW_MS;
+  if (lastPollDurationMs > 30) {
+    heightPollBackoffMs = Math.min(HEIGHT_POLL_SLOW_MS, Math.max(baseDelay, heightPollBackoffMs * 2));
+  } else {
+    heightPollBackoffMs = baseDelay;
+  }
+  scheduleNextHeightPoll(heightPollBackoffMs, token);
 }
 
 function scheduleNextHeightPoll(delayMs, token) {
@@ -358,6 +385,7 @@ function scheduleNextHeightPoll(delayMs, token) {
 }
 
 function startHeightPoller() {
+  if (debugHarness?.flags?.heightCheckOff) return;
   stopHeightPoller();
   heightPollerActive = true;
   heightPollToken++;
@@ -368,6 +396,7 @@ function startHeightPoller() {
 }
 
 function resumeHeightPoller() {
+  if (debugHarness?.flags?.heightCheckOff) return;
   if (!currentState.expanded || currentState.mode === 'hidden' || currentState.mode === 'closing') return;
   const limit = getCurrentHeightLimit();
   if (fitTargetHeight >= limit) return;
@@ -432,6 +461,30 @@ function startFitExtension(onComplete) {
     maxScreenRatio: MAX_SCREEN_HEIGHT_RATIO
   });
 
+  if (debugHarness?.flags?.resizeOff) {
+    fitTargetHeight = limit;
+    currentState = makeState('engaged', true);
+    recordEngage();
+    win.setBounds({ x: currentBounds.x, y: currentBounds.y, width: PILL_WIDTH, height: limit });
+    windowManager?.updateViewBounds(PILL_WIDTH, limit, false);
+    startHeightPoller();
+    startTimer();
+    if (onComplete) onComplete();
+    return;
+  }
+
+  if (debugHarness?.flags?.animOff) {
+    fitTargetHeight = Math.min(limit, Math.max(fitTargetHeight, COLLAPSED_HEIGHT + QUERY_PEEK));
+    currentState = makeState('engaged', true);
+    recordEngage();
+    win.setBounds({ x: currentBounds.x, y: currentBounds.y, width: PILL_WIDTH, height: fitTargetHeight });
+    windowManager?.updateViewBounds(PILL_WIDTH, fitTargetHeight, false);
+    startHeightPoller();
+    startTimer();
+    if (onComplete) onComplete();
+    return;
+  }
+
   // Start immediately with bar + QUERY_PEEK so the window starts moving on submit
   fitTargetHeight = Math.min(limit, Math.max(fitTargetHeight, COLLAPSED_HEIGHT + QUERY_PEEK));
   currentState = makeState('engaged', true);
@@ -490,6 +543,27 @@ function startAppearAnimation(onComplete) {
   windowManager?.updateViewBounds(COLLAPSED_HEIGHT, targetH, !currentState.expanded);
 
   const isFlippedLeft = initialPos.x < cursor.x;
+  debugHarness?.collector?.recordStateTransition('show');
+
+  if (debugHarness?.flags?.animOff || debugHarness?.flags?.normalWin) {
+    win.setBounds({ x: initialPos.x, y: initialPos.y, width: PILL_WIDTH, height: targetH });
+    windowManager?.updateViewBounds(PILL_WIDTH, targetH, !currentState.expanded);
+    if (debugHarness?.flags?.normalWin) {
+      win.setFocusable(true);
+      win.setIgnoreMouseEvents(false);
+      win.show();
+      win.focus();
+      currentState = makeState('engaged', currentState.expanded);
+    } else {
+      win.showInactive();
+      win.setIgnoreMouseEvents(true);
+      currentState = makeState('following', currentState.expanded);
+    }
+    if (currentState.expanded) startHeightPoller();
+    startTimer();
+    if (onComplete) onComplete();
+    return;
+  }
 
   activeAnimation = {
     type: 'appear',
@@ -520,13 +594,22 @@ function startCloseAnimation(onComplete) {
     return;
   }
 
-  // Interaction rules: immediate click-through, release focus
-  win.setIgnoreMouseEvents(true);
-  win.setFocusable(false);
-  win.blur();
+  const dbgFlags = debugHarness?.flags;
+  win.setIgnoreMouseEvents(Boolean(!dbgFlags?.normalWin));
+  win.setFocusable(Boolean(dbgFlags?.normalWin));
+  if (!dbgFlags?.normalWin) win.blur();
 
   stopHeightPoller();
   currentState = transition(currentState, 'ALT_C'); // enters 'closing', preserves expanded
+  debugHarness?.collector?.recordStateTransition('hide');
+
+  if (dbgFlags?.animOff) {
+    win.hide();
+    stopTimer();
+    currentState = transition(currentState, 'ANIM_DONE');
+    if (onComplete) onComplete();
+    return;
+  }
 
   const currentBounds = win.getBounds();
   const nowPerf = performance.now();
@@ -749,7 +832,7 @@ function tick(nowPerfArg) {
         activeAnimation = null;
         applyBoundsIfChanged(win, fullPos.x, fullPos.y, PILL_WIDTH, h, !currentState.expanded, true);
         currentState = makeState('following', currentState.expanded);
-        win.setIgnoreMouseEvents(true);
+        win.setIgnoreMouseEvents(Boolean(!debugHarness?.flags?.normalWin));
         if (currentState.expanded) {
           startHeightPoller();
         }
@@ -761,6 +844,16 @@ function tick(nowPerfArg) {
     if (type === 'fit_extend') {
       const { startX, startY, limit } = activeAnimation;
       const targetH = Math.min(limit, activeAnimation.targetH);
+      if (debugHarness?.flags?.animOff) {
+        activeAnimation.currentH = targetH;
+        activeAnimation.currentFloatH = targetH;
+        applyBoundsIfChanged(win, startX, startY, PILL_WIDTH, targetH, false, false);
+        if (activeAnimation.onComplete) {
+          const cb = activeAnimation.onComplete;
+          activeAnimation.onComplete = null;
+          cb();
+        }
+      } else {
       const dtMs = Math.max(0, nowPerf - activeAnimation.lastTickTime);
       activeAnimation.lastTickTime = nowPerf;
 
@@ -772,16 +865,18 @@ function tick(nowPerfArg) {
         if (Math.abs(targetH - activeAnimation.currentFloatH) <= 0.5) {
           activeAnimation.currentFloatH = targetH;
         }
-        const currentH = Math.min(targetH, Math.max(activeAnimation.currentH + (diff > 0 ? 1 : 0), Math.round(activeAnimation.currentFloatH)));
-        activeAnimation.currentH = currentH;
-
-        applyBoundsIfChanged(win, startX, startY, PILL_WIDTH, currentH, false, false);
+        const roundedH = Math.min(targetH, Math.round(activeAnimation.currentFloatH));
+        if (roundedH > activeAnimation.currentH) {
+          activeAnimation.currentH = roundedH;
+          applyBoundsIfChanged(win, startX, startY, PILL_WIDTH, roundedH, false, false);
+        }
       } else {
         if (activeAnimation.onComplete) {
           const cb = activeAnimation.onComplete;
           activeAnimation.onComplete = null;
           cb();
         }
+      }
       }
       // Do not null activeAnimation while streaming so subsequent target growth continues
     }
@@ -1033,6 +1128,7 @@ function setupDisplayListeners() {
 
 module.exports = {
   setWindowManager,
+  setDebugHarness,
   getState,
   getMode,
   isExpanded,

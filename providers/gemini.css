@@ -43,22 +43,16 @@ body {
 bard-sidenav,
 side-navigation,
 mat-sidenav,
-:not(body)[class*="side-navigation"],
-:not(body)[class*="sidebar"],
-:not(body)[class*="sidenav"],
 header,
 [role="banner"],
 .top-bar,
 .greeting,
-[class*="greeting"],
 .capabilities-list,
 .suggestion-chips,
-[class*="suggestion"],
 .disclaimer,
-[class*="disclaimer"],
 bard-disclaimer,
 footer,
-.bottom-container>*:not(input-container):not(input-area):not(bard-input-area):not([class*="input"]),
+.bottom-container>*:not(input-container):not(input-area):not(bard-input-area):not(.input-area-container),
 toolbox-drawer,
 .toolbox-drawer {
   display: none !important;
@@ -66,20 +60,16 @@ toolbox-drawer,
 
 /* 3. Scrim & Gradient Removal */
 .autosuggest-scrim,
-[class*="autosuggest-scrim"],
 .top-gradient-container,
 .top-gradient,
 .bottom-gradient-container,
 .bottom-gradient,
-.gradient-strip,
-[class*="gradient-strip"],
-[class*="scrim"] {
+.gradient-strip {
   display: none !important;
   background: transparent !important;
 }
 
 .input-gradient-overlay,
-[class*="input-gradient-overlay"],
 .input-gradient {
   background: transparent !important;
   box-shadow: none !important;
@@ -248,10 +238,11 @@ main infinite-scroller.chat-history {
   box-sizing: border-box !important;
   background-color: #131314 !important;
   border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  overflow-anchor: none !important;
+  contain: layout style !important;
 }
 
-chat-window .conversation-container,
-chat-window [class*="conversation-container"] {
+chat-window .conversation-container {
   position: static !important;
   top: auto !important;
   height: auto !important;

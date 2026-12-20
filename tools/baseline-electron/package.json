@@ -1,0 +1,7 @@
+{
+  "name": "cue-baseline-electron",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minimal bare Electron baseline window for Cue Fix Brief 5",
+  "main": "main.js"
+}

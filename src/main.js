@@ -3,7 +3,18 @@ const fs = require('fs');
 const path = require('path');
 
 app.setName('Cue');
-const userDataDir = path.join(app.getPath('appData'), 'Cue');
+// Prevent Chromium/Windows from throttling timers and rendering on a small,
+// transparent, click-through overlay window (performance only; security unchanged).
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+const debugBisect = process.env.CUE_DEBUG === '1'
+  ? require('../tools/cue-harness').getBisectFlags()
+  : null;
+const userDataDir = debugBisect && debugBisect.freshProfile
+  ? path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'CueDebugFresh')
+  : path.join(app.getPath('appData'), 'Cue');
 try {
   if (!fs.existsSync(userDataDir)) {
     fs.mkdirSync(userDataDir, { recursive: true });
@@ -28,6 +39,7 @@ if (!gotSingleInstanceLock) {
   } = require('./constants');
   const {
     setWindowManager,
+    setDebugHarness,
     getState,
     getMode,
     isExpanded,
@@ -50,10 +62,14 @@ if (!gotSingleInstanceLock) {
     setupDisplayListeners
   } = require('./follower');
   const { PROVIDERS } = require('./provider');
+  const { isWinAltDown } = require('./ctrl-detector');
 
   let windowManager = null;
   let tray = null;
   let isAltNRegistered = false;
+  let winAltPollTimer = null;
+  let wasWinAltDown = false;
+  let devHarness = null;
 
   function registerAltN() {
     if (isAltNRegistered) return;
@@ -87,6 +103,7 @@ if (!gotSingleInstanceLock) {
 
     const navigateAndFocus = () => {
       const provider = PROVIDERS.gemini;
+      devHarness?.collector?.recordStateTransition('new_chat');
       windowManager.providerView.webContents.loadURL(provider.newChatUrl);
       resetFitHeight();
       engage();
@@ -173,11 +190,12 @@ if (!gotSingleInstanceLock) {
       return;
     }
 
-    // 2. Enter without Shift while engaged: submit or follow-up submit detection
-    if (input.key === 'Enter' && !input.shift) {
-      const mode = getMode();
-      if (mode === 'engaged') {
-        // Do NOT preventDefault! Let Gemini natively process the submit
+      // Enter without Shift while engaged: submit or follow-up submit detection
+      if (input.key === 'Enter' && !input.shift) {
+        const mode = getMode();
+        if (mode === 'engaged') {
+          devHarness?.collector?.recordSubmitKey();
+          // Do NOT preventDefault! Let Gemini natively process the submit
         recordEngage();
         if (!isExpanded()) {
           startFitExtension(() => {
@@ -201,9 +219,38 @@ if (!gotSingleInstanceLock) {
     toggleOverlay();
   });
 
+  function showSignInWindow() {
+    if (!windowManager) return;
+    const win = windowManager.win;
+    if (!win || win.isDestroyed()) return;
+    setMode('engaged');
+    const display = screen.getPrimaryDisplay();
+    const wa = display.workArea;
+    const w = PANEL_WIDTH;
+    const h = Math.min(560, wa.height - 40);
+    const x = Math.round(wa.x + (wa.width - w) / 2);
+    const y = Math.round(wa.y + (wa.height - h) / 2);
+    win.setBounds({ x, y, width: w, height: h });
+    windowManager.updateViewBounds(w, h);
+    win.setIgnoreMouseEvents(false);
+    win.setFocusable(true);
+    win.show();
+    win.focus();
+    registerAltN();
+  }
+
   app.whenReady().then(() => {
-    windowManager = createOverlayWindow();
+    windowManager = createOverlayWindow({ onSignInRequired: showSignInWindow });
     setWindowManager(windowManager);
+    if (process.env.CUE_DEBUG === '1') {
+      const { createCueDevHarness } = require('../tools/cue-harness');
+      devHarness = createCueDevHarness({
+        app,
+        webContents: windowManager.providerView.webContents,
+        session: windowManager.providerView.webContents.session
+      });
+      setDebugHarness(devHarness);
+    }
     setupDisplayListeners();
 
     // Attach input event listener on provider view
@@ -212,8 +259,18 @@ if (!gotSingleInstanceLock) {
     });
 
     // Resume height polling on in-page or full navigation while visible & expanded
+    let smokeScheduled = false;
     windowManager.providerView.webContents.on('did-finish-load', () => {
       resumeHeightPoller();
+      if (devHarness && !smokeScheduled) {
+        smokeScheduled = true;
+        devHarness.logStartup();
+        if (devHarness.flags.smokeExitMs > 0) {
+          setTimeout(() => {
+            app.quit();
+          }, devHarness.flags.smokeExitMs);
+        }
+      }
     });
     windowManager.providerView.webContents.on('did-navigate-in-page', () => {
       resumeHeightPoller();
@@ -230,7 +287,7 @@ if (!gotSingleInstanceLock) {
       tray = new Tray(icon);
       const contextMenu = Menu.buildFromTemplate([
         {
-          label: 'Show / Hide (Alt+C)',
+          label: 'Show / Hide (Win+Alt)',
           click: () => toggleOverlay()
         },
         {
@@ -250,20 +307,22 @@ if (!gotSingleInstanceLock) {
       // Tray setup failure non-fatal
     }
 
-    // Global Shortcut: Alt+C
-    const registered = globalShortcut.register('Alt+C', () => {
-      toggleOverlay();
-    });
-
-    if (!registered) {
-      dialog.showErrorBox(
-        'Shortcut Conflict',
-        'Failed to register Alt+C shortcut. Another application may be using it.'
-      );
-    }
+    // Global Shortcut: Windows + Alt (edge-triggered via GetAsyncKeyState because
+    // Electron's globalShortcut.register rejects modifier-only accelerators).
+    winAltPollTimer = setInterval(() => {
+      const down = isWinAltDown();
+      if (down && !wasWinAltDown) {
+        toggleOverlay();
+      }
+      wasWinAltDown = down;
+    }, 40);
   });
 
   app.on('will-quit', () => {
+    if (winAltPollTimer) {
+      clearInterval(winAltPollTimer);
+      winAltPollTimer = null;
+    }
     stopTimer();
     stopHeightPoller();
     unregisterAltN();
