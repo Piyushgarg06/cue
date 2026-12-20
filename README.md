@@ -13,9 +13,9 @@
 
 <br>
 
-[![Cue Launch Film — On your screen, not on theirs.](final_ad/poster.jpg)](final_ad/03-chopin-winter-wind.mp4)
+[![Cue Launch Film — On your screen, not on theirs.](final_ad/poster.jpg)](final_ad/cue-launch-film.mp4)
 
-**[Watch the Launch Film (`03-chopin-winter-wind.mp4`, 44 s · 1080p60)](final_ad/03-chopin-winter-wind.mp4)** · [Raw Video Download](https://github.com/Piyushgarg06/cue-/raw/main/final_ad/03-chopin-winter-wind.mp4) · [Releases](https://github.com/Piyushgarg06/cue-/releases)
+**[Watch the Launch Film (`cue-launch-film.mp4`, 44 s · 1080p60)](final_ad/cue-launch-film.mp4)** · [Raw Video Download](https://github.com/Piyushgarg06/cue/raw/main/final_ad/cue-launch-film.mp4) · [Releases](https://github.com/Piyushgarg06/cue/releases)
 
 *Score: Frédéric Chopin — Étude in A minor, Op. 25, No. 11 ("Winter Wind"), performed by Edward Neeman (Public Domain).*
 
@@ -118,9 +118,19 @@ All dimensions, radii, polling intervals, and durations live in a single source 
 
 ## Releases
 
-All tagged builds and media assets are published on the [GitHub Releases](https://github.com/Piyushgarg06/cue-/releases) page.
+All tagged builds and standalone Windows executables are published on the [GitHub Releases](https://github.com/Piyushgarg06/cue/releases) page.
 
 ### `v0.1.0` — Initial Public Release
+
+| Asset | Size | SHA-256 | Purpose |
+| :--- | :--- | :--- | :--- |
+| **`Cue-Setup-0.1.0.exe`** | `116.35 MB` | `91D60DC08F99DD8E0CAB28A8EFE868BB96A56BA2F88F7E8938C07688E08FA1FA` | Windows installer (recommended — Start Menu / Desktop shortcuts and uninstaller). |
+| **`Cue-0.1.0-portable.exe`** | `105.82 MB` | `D7066734D54481931835098EEFE49F9EC68F757D3169E8F4A1238BC2C9AFD4C7` | Standalone portable executable (run directly with no installation). |
+| **`cue-launch-film.mp4`** | `2.11 MB` | — | Launch film (`1920×1080`, `60 fps`, `44.0 s`, H.264/AAC, `-13.7 LUFS`, `LRA 14.2 LU`). |
+
+> **SmartScreen note:** Releases are currently unsigned. If Windows Defender SmartScreen appears on first launch, choose **More info → Run anyway**.
+
+**Included in `v0.1.0`:**
 
 - Cursor-attached frameless overlay summoned and dismissed with **`Win + Alt`**.
 - Hidden from screen shares and recordings via `WDA_EXCLUDEFROMCAPTURE` (`win.setContentProtection(true)`).
@@ -131,7 +141,6 @@ All tagged builds and media assets are published on the [GitHub Releases](https:
 - Automatic Google Sign-In detection and unstyled `1.0`-zoom fallback when signed out.
 - Bounded `did-fail-load` retry (`1 s / 2 s / 4 s`), same-document CSS preservation, and anti-throttling performance switches.
 - Unit test suite: **`40/40` passing** (`npm test`).
-- Included launch film asset: `03-chopin-winter-wind.mp4` (`1920×1080`, `60 fps`, `44.0 s`, H.264/AAC, `-13.7 LUFS`, `LRA 14.2 LU`).
 
 ---
 
@@ -142,13 +151,23 @@ All tagged builds and media assets are published on the [GitHub Releases](https:
 - Windows 10 (version 2004 or newer) or Windows 11
 - [Node.js](https://nodejs.org/) 22 or newer (developed and tested on Node `v24.15.0`)
 
-### Run from Source
+### Quick Install (Windows)
+
+Download **`Cue-Setup-0.1.0.exe`** (or the portable **`Cue-0.1.0-portable.exe`**) from the [latest release](https://github.com/Piyushgarg06/cue/releases/latest) and run it — no Node.js required.
+
+### Build From Source
 
 ```powershell
-git clone https://github.com/Piyushgarg06/cue-.git
-cd cue-
+git clone https://github.com/Piyushgarg06/cue.git
+cd cue
 npm install
 npm start
+```
+
+To package your own Windows installer and portable executable into `dist/`:
+
+```powershell
+npm run dist
 ```
 
 > **IDE terminal note:** If your editor sets `ELECTRON_RUN_AS_NODE=1` in its integrated terminal, clear it before launching Electron:
@@ -188,7 +207,7 @@ cue/
 ├── test/                       # 40 unit tests (node:test)
 ├── tools/                      # Dev-only measurement and baseline scripts (CUE_DEBUG=1)
 └── final_ad/
-    ├── 03-chopin-winter-wind.mp4
+    ├── cue-launch-film.mp4
     └── poster.jpg
 ```
 
